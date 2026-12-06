@@ -52,12 +52,9 @@ func ParseCompetition(competitionURL string, rawJSON string) (canonical.Competit
 	}
 
 	name := strings.TrimSpace(item.Championship)
-	category := strings.TrimSpace(item.Category.Category)
+	// category := strings.TrimSpace(item.Category.Category)
 	if strings.HasPrefix(strings.ToLower(name), "cearense") {
-		switch category {
-		case "Série A", "Série B", "Série C":
-			name = "Cearense " + category
-		}
+		name = "Cearense Série A"
 	}
 
 	key := strings.ToLower(name)

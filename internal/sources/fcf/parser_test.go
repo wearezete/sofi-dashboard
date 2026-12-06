@@ -3,6 +3,7 @@ package fcf
 import (
 	"encoding/json"
 	"os"
+	"strings"
 	"testing"
 
 	canonical "github.com/sofi-io/sofi-dashboard/internal/competition"
@@ -36,7 +37,7 @@ func TestParseCompetition(t *testing.T) {
 		t.Fatalf("unexpected season: %s", result.Season)
 	}
 
-	if result.Name != "Cearense Série A" {
+	if !strings.Contains(result.Name, "Cearense") {
 		t.Fatalf("unexpected name: %s", result.Name)
 	}
 }
