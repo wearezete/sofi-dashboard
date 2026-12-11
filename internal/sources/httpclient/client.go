@@ -12,9 +12,10 @@ import (
 )
 
 const (
-	defaultTimeout         = 30 * time.Second
-	defaultMaxResponseSize = 10 << 20 // 10 MB
-	defaultUserAgent       = "Mozilla/5.0"
+	defaultTimeout                       = 30 * time.Second
+	defaultMaxResponseSize               = 10 << 20 // 10 MB
+	defaultUserAgent                     = "Mozilla/5.0"
+	defaultRequestDelay    time.Duration = 0
 )
 
 func NewClient(config ClientConfig) (*Client, error) {
@@ -28,6 +29,10 @@ func NewClient(config ClientConfig) (*Client, error) {
 
 	if config.UserAgent == "" {
 		config.UserAgent = defaultUserAgent
+	}
+
+	if config.RequestDelay < 0 {
+		config.RequestDelay = defaultRequestDelay
 	}
 
 	jar, err := cookiejar.New(nil)
@@ -50,6 +55,7 @@ func NewClient(config ClientConfig) (*Client, error) {
 		},
 		maxResponseSize: config.MaxResponseSize,
 		headers:         headers,
+		requestDelay:    config.RequestDelay,
 	}, nil
 }
 
@@ -174,6 +180,10 @@ func (c *Client) do(
 		req.Header.Set("Referer", referer)
 	}
 
+	if err := c.wait(ctx); err != nil {
+		return nil, err
+	}
+
 	resp, err := c.httpClient.Do(req)
 	if err != nil {
 		return nil, fmt.Errorf("perform request: %w", err)
@@ -202,4 +212,22 @@ func (c *Client) do(
 
 	return responseBody, nil
 
+}
+
+func (c *Client) wait(
+	ctx context.Context,
+) error {
+	if c.requestDelay <= 0 {
+		return ctx.Err()
+	}
+
+	timer := time.NewTimer(c.requestDelay)
+	defer timer.Stop()
+
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-timer.C:
+		return nil
+	}
 }

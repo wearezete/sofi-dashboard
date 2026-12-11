@@ -208,57 +208,76 @@ func (r *CompetitionRepository) ListTeams(
 	seasonID string,
 ) ([]MatchClubItem, int64, error) {
 	if r == nil || r.db == nil {
-		return nil, 0, fmt.Errorf("competition repository is not initialized")
+		return nil, 0, fmt.Errorf(
+			"competition repository is not initialized",
+		)
 	}
 
 	var exists bool
+
 	err := r.db.QueryRow(ctx, `
-	SELECT EXISTS (
-		SELECT 1
-		FROM competitions
-		WHERE id::text = $1
+		SELECT EXISTS (
+			SELECT 1
+			FROM competitions
+			WHERE id::text = $1
 		)
-		`, competitionID).Scan(&exists)
+	`, competitionID).Scan(&exists)
 
 	if err != nil {
-		return nil, 0, fmt.Errorf("check competition: %w", err)
+		return nil, 0, fmt.Errorf(
+			"check competition: %w", err,
+		)
 	}
 
 	if !exists {
 		return nil, 0, ErrCompetitionNotFound
 	}
 
-	var total int64
+	const query = `
+		WITH filtered_matches AS (
+			SELECT
+				m.home_club_id,
+				m.away_club_id
+			FROM matches m
+			JOIN seasons s
+				ON s.id = m.season_id
+			WHERE s.competition_id::text = $1
+			  AND ($2 = '' OR s.id::text = $2)
+		),
 
-	err = r.db.QueryRow(ctx, `
-	SELECT COUNT(DISTINCT c.id)
-	FROM competitions comp
-	JOIN seasons s ON s.competition_id = comp.id
-	JOIN matches m ON m.season_id = s.id
-	JOIN clubs c ON c.id = m.home_club_id OR c.id = m.away_club_id
-	WHERE comp.id::text = $1
-	AND ($2 = '' OR s.id::text = $2)
-	`, competitionID, seasonID).Scan(&total)
+		competition_clubs AS (
+			SELECT home_club_id AS club_id
+			FROM filtered_matches
+
+			UNION
+
+			SELECT away_club_id AS club_id
+			FROM filtered_matches
+		)
+
+		SELECT
+			c.id::text,
+			c.name,
+			COALESCE(c.logo_url, '')
+		FROM clubs c
+		JOIN competition_clubs cc
+			ON cc.club_id = c.id
+		ORDER BY c.name, c.id
+	`
+
+	rows, err := r.db.Query(
+		ctx,
+		query,
+		competitionID,
+		seasonID,
+	)
 
 	if err != nil {
-		return nil, 0, fmt.Errorf("count competition teams: %w", err)
+		return nil, 0, fmt.Errorf(
+			"query competition teams: %w", err,
+		)
 	}
 
-	rows, err := r.db.Query(ctx, `
-	SELECT DISTINCT c.id::text, c.name, COALESCE(c.logo_url, '')
-	FROM competitions comp
-	JOIN seasons s ON s.competition_id = comp.id
-	JOIN matches m ON m.season_id = s.id
-	JOIN clubs c ON c.id = m.home_club_id OR c.id = m.away_club_id
-	WHERE comp.id::text = $1
-	AND ($2 = '' OR s.id::text = $2)
-	ORDER BY c.name
-	LIMIT $3 OFFSET $4
-	`, competitionID, seasonID, 1000, 0)
-
-	if err != nil {
-		return nil, 0, fmt.Errorf("query competition teams: %w", err)
-	}
 	defer rows.Close()
 
 	items := make([]MatchClubItem, 0)
@@ -266,22 +285,24 @@ func (r *CompetitionRepository) ListTeams(
 	for rows.Next() {
 		var item MatchClubItem
 
-		err := rows.Scan(
+		if err := rows.Scan(
 			&item.ID,
 			&item.Name,
 			&item.LogoURL,
-		)
-
-		if err != nil {
-			return nil, 0, fmt.Errorf("scan competition team: %w", err)
+		); err != nil {
+			return nil, 0, fmt.Errorf(
+				"scan competition team: %w", err,
+			)
 		}
 
 		items = append(items, item)
 	}
 
 	if err := rows.Err(); err != nil {
-		return nil, 0, fmt.Errorf("iterate competition teams: %w", err)
+		return nil, 0, fmt.Errorf(
+			"iterate competition teams: %w", err,
+		)
 	}
 
-	return items, total, nil
+	return items, int64(len(items)), nil
 }

@@ -70,6 +70,9 @@ func NewHandler(db *pgxpool.Pool) http.Handler {
 		"GET /api/competitions/{id}/teams",
 		h.listCompetitionTeams)
 	mux.HandleFunc(
+		"GET /api/competitions/{id}/teams/{club_id}/overview",
+		h.getTeamFinancialOverview)
+	mux.HandleFunc(
 		"GET /api/financial/overview",
 		h.getFinancialOverview)
 
@@ -279,33 +282,73 @@ func (h *Handler) getCompetitionFinancialOverview(
 	writeJSON(w, http.StatusOK, overview)
 }
 
-// func (h *Handler) getTeamsFinancialOverview(
-// 	w http.ResponseWriter,
-// 	r *http.Request,
-// ) {
-// 	competitionID := strings.TrimSpace(r.PathValue("id"))
-// 	seasonID := strings.TrimSpace(r.URL.Query().Get("season"))
+func (h *Handler) getTeamFinancialOverview(
+	w http.ResponseWriter,
+	r *http.Request,
+) {
+	competitionID := strings.TrimSpace(r.PathValue("id"))
+	clubID := strings.TrimSpace(r.PathValue("club_id"))
+	seasonID := strings.TrimSpace(r.URL.Query().Get("season"))
 
-// 	if competitionID == "" {
-// 		writeJSON(w, http.StatusBadRequest, map[string]string{
-// 			"error": "competition ID is required",
-// 		})
-// 		return
-// 	}
+	if competitionID == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{
+			"error": "competition ID is required",
+		})
+		return
+	}
 
-// 	overview, err := h.financial.GetTeamsOverview(
-// 		r.Context(),
-// 		competitionID,
-// 		seasonID,
-// 	)
+	if clubID == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{
+			"error": "club ID is required",
+		})
+		return
+	}
 
-// 	if errors.Is(err, database.ErrCompetitionNotFound) {
-// 		writeJSON(w, http.StatusNotFound, map[string]string{
-// 			"error": "competition not found",
-// 		})
-// 		return
-// 	}
-// }
+	overview, err := h.financial.GetTeamOverview(
+		r.Context(),
+		competitionID,
+		seasonID,
+		clubID,
+	)
+
+	if errors.Is(err, database.ErrCompetitionNotFound) {
+		writeJSON(w, http.StatusNotFound, map[string]string{
+			"error": "competition not found",
+		})
+		return
+	}
+
+	if errors.Is(err, database.ErrSeasonNotFound) {
+		writeJSON(w, http.StatusNotFound, map[string]string{
+			"error": "season not found in competition",
+		})
+		return
+	}
+
+	if errors.Is(err, database.ErrClubNotFound) {
+		writeJSON(w, http.StatusNotFound, map[string]string{
+			"error": "club not found in competition",
+		})
+		return
+	}
+
+	if err != nil {
+		log.Printf(
+			"get team financial overview failed: competition=%s club=%s season=%s error=%v",
+			competitionID,
+			clubID,
+			seasonID,
+			err,
+		)
+
+		writeJSON(w, http.StatusInternalServerError, map[string]string{
+			"error": "could not retrieve team financial overview",
+		})
+		return
+	}
+
+	writeJSON(w, http.StatusOK, overview)
+}
 
 func (h *Handler) getFinancialOverview(
 	w http.ResponseWriter,

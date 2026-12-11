@@ -424,68 +424,135 @@ func (r *CompetitionFinancialRepository) GetTeamOverview(
 	competitionID string,
 	seasonID string,
 	clubID string,
-) (TeamFinancialOverview, error) {
+) (competition.TeamOverview, error) {
 	if r == nil || r.db == nil {
-		return TeamFinancialOverview{},
+		return competition.TeamOverview{},
 			fmt.Errorf("financial repository is not initialized")
 	}
 
 	var competitionExists bool
 
 	err := r.db.QueryRow(ctx, `
-	SELECT EXISTS (
-		SELECT 1
-		FROM competitions
-		WHERE id::text = $1
-	)
+		SELECT EXISTS (
+			SELECT 1
+			FROM competitions
+			WHERE id::text = $1
+		)
 	`, competitionID).Scan(&competitionExists)
+
 	if err != nil {
-		return TeamFinancialOverview{},
+		return competition.TeamOverview{},
 			fmt.Errorf("check competition: %w", err)
 	}
 
 	if !competitionExists {
-		return TeamFinancialOverview{}, ErrCompetitionNotFound
+		return competition.TeamOverview{},
+			ErrCompetitionNotFound
 	}
 
-	var seasonExists bool
+	// Validate season only when provided.
+	if seasonID != "" {
+		var seasonExists bool
 
-	err = r.db.QueryRow(ctx, `
-	SELECT EXISTS (
-		SELECT 1
-		FROM seasons
-		WHERE id::text = $1
-	)
-	`, seasonID).Scan(&seasonExists)
-	if err != nil {
-		return TeamFinancialOverview{},
-			fmt.Errorf("check season: %w", err)
+		err := r.db.QueryRow(ctx, `
+			SELECT EXISTS (
+				SELECT 1
+				FROM seasons
+				WHERE id::text = $1
+				  AND competition_id::text = $2
+			)
+		`, seasonID, competitionID).Scan(&seasonExists)
+
+		if err != nil {
+			return competition.TeamOverview{},
+				fmt.Errorf("check season: %w", err)
+		}
+
+		if !seasonExists {
+			return competition.TeamOverview{},
+				ErrSeasonNotFound
+		}
 	}
 
-	if !seasonExists {
-		return TeamFinancialOverview{}, ErrSeasonNotFound
-	}
-
+	// Validate club participation in the competition.
 	var clubExists bool
 
 	err = r.db.QueryRow(ctx, `
-	SELECT EXISTS (
-		SELECT 1
-		FROM clubs
-		WHERE id::text = $1
-	)
-	`, clubID).Scan(&clubExists)
+		SELECT EXISTS (
+			SELECT 1
+			FROM matches m
+			JOIN seasons s
+				ON s.id = m.season_id
+			WHERE s.competition_id::text = $1
+			  AND ($2 = '' OR s.id::text = $2)
+			  AND (
+				m.home_club_id::text = $3
+				OR m.away_club_id::text = $3
+			  )
+		)
+	`, competitionID, seasonID, clubID).Scan(&clubExists)
+
 	if err != nil {
-		return TeamFinancialOverview{},
-			fmt.Errorf("check club: %w", err)
+		return competition.TeamOverview{},
+			fmt.Errorf("check club participation: %w", err)
 	}
 
 	if !clubExists {
-		return TeamFinancialOverview{}, ErrClubNotFound
+		return competition.TeamOverview{}, ErrClubNotFound
 	}
 
-	return TeamFinancialOverview{}, nil
+	overview, err := r.getTeamFinancialStats(
+		ctx,
+		competitionID,
+		seasonID,
+		clubID,
+	)
+
+	if err != nil {
+		return competition.TeamOverview{}, err
+	}
+
+	expenseRankings, err := r.getTeamExpenseRankings(
+		ctx,
+		competitionID,
+		seasonID,
+		clubID,
+	)
+
+	if err != nil {
+		return competition.TeamOverview{}, err
+	}
+
+	overview.ExpenseRankings = expenseRankings
+
+	return overview, nil
 }
+
+const filteredTeamCTE = `
+	WITH filtered_seasons AS (
+		SELECT
+			id,
+			name,
+			competition_id
+		FROM seasons
+		WHERE competition_id::text = $1
+		  AND ($2 = '' OR id::text = $2)
+	),
+
+	filtered_matches AS (
+		SELECT
+			m.id,
+			m.season_id,
+			m.home_club_id,
+			m.away_club_id,
+			m.kickoff_at,
+			s.competition_id
+		FROM matches m
+		JOIN filtered_seasons s
+			ON s.id = m.season_id
+		WHERE m.home_club_id::text = $3
+	)
+`
 
 const filteredSeasonCTE = `
     WITH filtered_seasons AS (
@@ -532,42 +599,66 @@ const filteredSeasonCTE = `
 `
 
 const financialDataCTE = `
-    , completed_financial_extractions AS (
-        SELECT DISTINCT ON (d.match_id)
-            d.match_id,
-            e.raw_result
-        FROM documents d
-        JOIN extractions e
-            ON e.document_id = d.id
-        JOIN filtered_matches m
-            ON m.id = d.match_id
-        WHERE d.document_type = 'financial_bulletin'
-          AND e.status = 'completed'
-          AND d.match_id IS NOT NULL
-        ORDER BY
-            d.match_id,
-            e.updated_at DESC,
-            e.id DESC
-    ),
+	, completed_financial_extractions AS (
+		SELECT DISTINCT ON (d.match_id)
+			d.match_id,
+			e.raw_result
+		FROM documents d
+		JOIN extractions e
+			ON e.document_id = d.id
+		JOIN filtered_matches m
+			ON m.id = d.match_id
+		WHERE d.document_type = 'financial_bulletin'
+		  AND e.status = 'completed'
+		  AND d.match_id IS NOT NULL
+		ORDER BY
+			d.match_id,
+			e.updated_at DESC,
+			e.id DESC
+	),
 
-    financial_data AS (
-        SELECT
-            match_id,
+	financial_data AS (
+		SELECT
+			match_id,
 
-            (raw_result #>>
-                '{result,financial,gross_revenue}'
-            )::numeric AS gross_revenue,
+			(raw_result #>>
+				'{result,financial,gross_revenue}'
+			)::numeric AS gross_revenue,
 
-            (raw_result #>>
-                '{result,financial,methodological_net_result}'
-            )::numeric AS net_revenue,
+			(raw_result #>>
+				'{result,financial,methodological_net_result}'
+			)::numeric AS net_revenue,
 
-            (raw_result #>>
-                '{result,attendance,total}'
-            )::bigint AS attendance
+			(raw_result #>>
+				'{result,financial,operating_expenses}'
+			)::numeric AS operating_expenses,
 
-        FROM completed_financial_extractions
-    )
+			(raw_result #>>
+				'{result,financial,fees}'
+			)::numeric AS fees,
+
+			(raw_result #>>
+				'{result,financial,taxes}'
+			)::numeric AS taxes,
+
+			(raw_result #>>
+				'{result,financial,other_deductions}'
+			)::numeric AS other_deductions,
+
+			(raw_result #>>
+				'{result,attendance,total}'
+			)::bigint AS attendance,
+
+			(raw_result #>>
+				'{result,attendance,paying}'
+			)::bigint AS paying_attendance,
+
+			(raw_result #>>
+				'{result,attendance,non_paying}'
+			)::bigint AS non_paying_attendance
+
+		FROM completed_financial_extractions
+	)
 `
 
 func (r *CompetitionFinancialRepository) getGeneralCounts(
@@ -971,6 +1062,339 @@ func (r *CompetitionFinancialRepository) getCompetitionHistory(
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf(
 			"iterate competition history: %w", err,
+		)
+	}
+
+	return items, nil
+}
+
+func (r *CompetitionFinancialRepository) getTeamFinancialStats(
+	ctx context.Context,
+	competitionID string,
+	seasonID string,
+	clubID string,
+) (competition.TeamOverview, error) {
+	const query = filteredTeamCTE + financialDataCTE + `
+
+		SELECT
+			GROUPING(s.id) = 1 AS is_summary,
+
+			COALESCE(s.id::text, '') AS season_id,
+			COALESCE(s.name, '') AS season,
+
+			COUNT(m.id) AS total_matches,
+
+			COUNT(fd.match_id)
+				AS matches_with_extraction,
+
+			COUNT(m.id) - COUNT(fd.match_id)
+				AS matches_without_extraction,
+
+			COALESCE(SUM(fd.gross_revenue), 0)
+				AS gross_revenue,
+
+			COALESCE(SUM(fd.net_revenue), 0)
+				AS total_revenue,
+
+			COALESCE(SUM(fd.attendance), 0)
+				AS total_attendance,
+
+			COALESCE(AVG(fd.attendance), 0)
+				AS average_attendance,
+
+			SUM(fd.net_revenue) * 100.0 /
+				NULLIF(SUM(fd.gross_revenue), 0)
+				AS retention_margin,
+
+			COUNT(*) FILTER (
+				WHERE fd.net_revenue < 0
+			) AS total_deficit_matches
+
+			, COALESCE(SUM(fd.operating_expenses), 0)
+				AS operating_expenses
+
+			, COALESCE(SUM(fd.fees), 0)
+				AS fees
+
+			, COALESCE(SUM(fd.taxes), 0)
+				AS taxes
+
+			, COALESCE(SUM(fd.other_deductions), 0)
+				AS other_deductions
+
+			, COALESCE(SUM(fd.operating_expenses), 0)
+				+ COALESCE(SUM(fd.fees), 0)
+				+ COALESCE(SUM(fd.taxes), 0)
+				+ COALESCE(SUM(fd.other_deductions), 0)
+				AS total_deductions
+
+			, COALESCE(SUM(fd.paying_attendance), 0)
+				AS paying_attendance
+
+			, COALESCE(SUM(fd.non_paying_attendance), 0)
+				AS non_paying_attendance
+
+		FROM filtered_matches m
+
+		JOIN filtered_seasons s
+			ON s.id = m.season_id
+
+		LEFT JOIN financial_data fd
+			ON fd.match_id = m.id
+
+		GROUP BY GROUPING SETS (
+			(),
+			(s.id, s.name)
+		)
+
+		ORDER BY
+			is_summary DESC,
+			season
+	`
+
+	rows, err := r.db.Query(
+		ctx,
+		query,
+		competitionID,
+		seasonID,
+		clubID,
+	)
+
+	if err != nil {
+		return competition.TeamOverview{},
+			fmt.Errorf("query team financial stats: %w", err)
+	}
+
+	defer rows.Close()
+
+	overview := competition.TeamOverview{
+		Seasons: make([]competition.TeamSeasonStats, 0),
+	}
+
+	for rows.Next() {
+		var isSummary bool
+		var item competition.TeamSeasonStats
+
+		err := rows.Scan(
+			&isSummary,
+			&item.SeasonID,
+			&item.Season,
+
+			&item.TotalMatches,
+			&item.MatchesWithExtraction,
+			&item.MatchesWithoutExtraction,
+
+			&item.GrossRevenue,
+			&item.TotalRevenue,
+			&item.TotalAttendance,
+			&item.AverageAttendance,
+			&item.RetentionMargin,
+			&item.TotalDeficitMatches,
+
+			&item.OperatingExpenses,
+			&item.Fees,
+			&item.Taxes,
+			&item.OtherDeductions,
+			&item.TotalDeductions,
+
+			&item.PayingAttendance,
+			&item.NonPayingAttendance,
+		)
+
+		if err != nil {
+			return competition.TeamOverview{},
+				fmt.Errorf("scan team financial stats: %w", err)
+		}
+
+		if isSummary {
+			overview.Summary = item.TeamFinancialStats
+			continue
+		}
+
+		overview.Seasons = append(
+			overview.Seasons,
+			item,
+		)
+	}
+
+	if err := rows.Err(); err != nil {
+		return competition.TeamOverview{},
+			fmt.Errorf("iterate team financial stats: %w", err)
+	}
+
+	return overview, nil
+}
+
+func (r *CompetitionFinancialRepository) getTeamExpenseRankings(
+	ctx context.Context,
+	competitionID string,
+	seasonID string,
+	clubID string,
+) ([]competition.TeamExpenseRanking, error) {
+
+	const query = filteredTeamCTE + financialDataCTE + `
+
+		, expense_items AS (
+			SELECT
+				fe.match_id,
+
+				UPPER(
+					BTRIM(
+						REGEXP_REPLACE(
+							item ->> 'source_label',
+							'[[:space:]]+',
+							' ',
+							'g'
+						)
+					)
+				) AS name,
+
+				LOWER(
+					BTRIM(item ->> 'category')
+				) AS category,
+
+				(item ->> 'amount')::numeric AS amount
+
+			FROM completed_financial_extractions fe
+
+			CROSS JOIN LATERAL jsonb_array_elements(
+				CASE
+					WHEN jsonb_typeof(
+						fe.raw_result::jsonb
+						#> '{result,financial_items}'
+					) = 'array'
+					THEN fe.raw_result::jsonb
+						#> '{result,financial_items}'
+					ELSE '[]'::jsonb
+				END
+			) AS items(item)
+
+			WHERE jsonb_typeof(item -> 'amount') = 'number'
+			  AND NULLIF(
+					BTRIM(item ->> 'source_label'),
+					''
+			  ) IS NOT NULL
+		),
+
+		valid_expense_items AS (
+			SELECT
+				match_id,
+				name,
+				category,
+				amount
+			FROM expense_items
+			WHERE category IN (
+				'operating_expense',
+				'fee',
+				'tax',
+				'other_deduction'
+			)
+			  AND amount <> 0
+		),
+
+		expense_totals AS (
+			SELECT
+				name,
+				category,
+
+				SUM(amount) AS total_amount,
+
+				AVG(amount) AS average_amount,
+
+				COUNT(*) AS occurrences,
+
+				COUNT(DISTINCT match_id)
+					AS matches_count
+
+			FROM valid_expense_items
+
+			GROUP BY
+				name,
+				category
+		),
+
+		financial_totals AS (
+			SELECT
+				COALESCE(SUM(gross_revenue), 0)
+					AS gross_revenue,
+
+				COALESCE(SUM(operating_expenses), 0)
+				+ COALESCE(SUM(fees), 0)
+				+ COALESCE(SUM(taxes), 0)
+				+ COALESCE(SUM(other_deductions), 0)
+					AS total_deductions
+
+			FROM financial_data
+		)
+
+		SELECT
+			e.name,
+			e.category,
+			e.total_amount,
+			e.average_amount,
+			e.occurrences,
+			e.matches_count,
+
+			e.total_amount * 100.0 /
+				NULLIF(f.total_deductions, 0)
+				AS expense_share,
+
+			e.total_amount * 100.0 /
+				NULLIF(f.gross_revenue, 0)
+				AS revenue_share
+
+		FROM expense_totals e
+
+		CROSS JOIN financial_totals f
+
+		ORDER BY
+			e.total_amount DESC,
+			e.name,
+			e.category
+	`
+
+	rows, err := r.db.Query(
+		ctx,
+		query,
+		competitionID,
+		seasonID,
+		clubID,
+	)
+
+	if err != nil {
+		return nil, fmt.Errorf(
+			"query team expense rankings: %w", err,
+		)
+	}
+
+	defer rows.Close()
+
+	items := make([]competition.TeamExpenseRanking, 0)
+
+	for rows.Next() {
+		var item competition.TeamExpenseRanking
+
+		if err := rows.Scan(
+			&item.Name,
+			&item.Category,
+			&item.TotalAmount,
+			&item.AverageAmount,
+			&item.Occurrences,
+			&item.MatchesCount,
+			&item.ExpenseShare,
+			&item.RevenueShare,
+		); err != nil {
+			return nil, fmt.Errorf(
+				"scan team expense ranking: %w", err,
+			)
+		}
+
+		items = append(items, item)
+	}
+
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf(
+			"iterate team expense rankings: %w", err,
 		)
 	}
 

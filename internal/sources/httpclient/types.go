@@ -10,10 +10,14 @@ type ClientConfig struct {
 	MaxResponseSize int64
 	UserAgent       string
 	Headers         http.Header
+
+	RequestDelay time.Duration
 }
 
 type Client struct {
 	httpClient      *http.Client
 	maxResponseSize int64
 	headers         http.Header
+
+	requestDelay time.Duration
 }

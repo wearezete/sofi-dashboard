@@ -125,6 +125,16 @@ func ParseCompetition(rawURL, rawHTML string) (*Competition, error) {
 		)
 	}
 
+	switch strings.ToUpper(result.Name) {
+	case "PERNAMBUCANO TURNO FORRÓ", "PERNAMBUCANO TURNO FORRO":
+		result.Name = "Pernambucano A1"
+		result.Season = "2027"
+
+	case "PERNAMBUCANO TURNO FREVO":
+		result.Name = "Pernambucano A1"
+		result.Season = "2027"
+	}
+
 	return result, nil
 }
 

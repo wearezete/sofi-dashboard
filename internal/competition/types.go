@@ -189,3 +189,49 @@ type CompetitionSeasonStats struct {
 	TotalMatches        int     `json:"total_matches"`
 	TotalDeficitMatches int     `json:"total_deficit_matches"`
 }
+
+type TeamOverview struct {
+	Summary         TeamFinancialStats   `json:"summary"`
+	Seasons         []TeamSeasonStats    `json:"seasons"`
+	ExpenseRankings []TeamExpenseRanking `json:"expense_rankings"`
+}
+type TeamFinancialStats struct {
+	TotalMatches             int `json:"total_matches"`
+	MatchesWithExtraction    int `json:"matches_with_extraction"`
+	MatchesWithoutExtraction int `json:"matches_without_extraction"`
+
+	GrossRevenue        float64  `json:"gross_revenue"`
+	TotalRevenue        float64  `json:"total_revenue"`
+	RetentionMargin     *float64 `json:"retention_margin"`
+	TotalDeficitMatches int      `json:"total_deficit_matches"`
+
+	TotalAttendance   int64   `json:"total_attendance"`
+	AverageAttendance float64 `json:"average_attendance"`
+
+	OperatingExpenses float64 `json:"operating_expenses"`
+	Fees              float64 `json:"fees"`
+	Taxes             float64 `json:"taxes"`
+	OtherDeductions   float64 `json:"other_deductions"`
+	TotalDeductions   float64 `json:"total_deductions"`
+
+	PayingAttendance    int64 `json:"paying_attendance"`
+	NonPayingAttendance int64 `json:"non_paying_attendance"`
+}
+
+type TeamSeasonStats struct {
+	SeasonID string `json:"season_id"`
+	Season   string `json:"season"`
+
+	TeamFinancialStats
+}
+
+type TeamExpenseRanking struct {
+	Name          string   `json:"name"`
+	Category      string   `json:"category"`
+	TotalAmount   float64  `json:"total_amount"`
+	AverageAmount float64  `json:"average_amount"`
+	Occurrences   int      `json:"occurrences"`
+	MatchesCount  int      `json:"matches_count"`
+	ExpenseShare  *float64 `json:"expense_share"`
+	RevenueShare  *float64 `json:"revenue_share"`
+}

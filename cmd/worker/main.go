@@ -23,14 +23,14 @@ import (
 
 const (
 	workerBatchSize    = 5
-	workerPollInterval = 15 * time.Second
+	workerPollInterval = 5 * time.Second
 	workerLease        = 5 * time.Minute
 
 	extractionBatchSize = 5
 	extractionLease     = 5 * time.Minute
 
-	extractionPollInterval  = 15 * time.Second
-	extractionRetryInterval = 30 * time.Second
+	extractionPollInterval  = 5 * time.Second
+	extractionRetryInterval = 10 * time.Second
 )
 
 func main() {
@@ -98,7 +98,7 @@ func runDiscovery(args []string) error {
 		"Run discovery without persisting results",
 	)
 
-	ctx, cancel := context.WithTimeout(ctx, 15*time.Minute)
+	ctx, cancel := context.WithTimeout(ctx, 40*time.Minute)
 	defer cancel()
 
 	discoverer, err := sources.NewDiscoverer(*source)
@@ -158,7 +158,7 @@ func runDiscovery(args []string) error {
 		len(result.Matches),
 		len(result.Warnings),
 	)
-	
+
 	return nil
 }
 

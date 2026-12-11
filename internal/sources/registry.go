@@ -3,6 +3,7 @@ package sources
 import (
 	"fmt"
 	"strings"
+	"time"
 
 	canonical "github.com/sofi-io/sofi-dashboard/internal/competition"
 
@@ -17,7 +18,9 @@ import (
 func NewDiscoverer(source string) (canonical.Discoverer, error) {
 	switch strings.ToLower(strings.TrimSpace(source)) {
 	case "cbf":
-		client, err := httpclient.NewClient(httpclient.ClientConfig{})
+		client, err := httpclient.NewClient(httpclient.ClientConfig{
+			RequestDelay: 3 * time.Second,
+		})
 		if err != nil {
 			return nil, fmt.Errorf("initialize CBF client: %w", err)
 		}
