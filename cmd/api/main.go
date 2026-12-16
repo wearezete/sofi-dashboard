@@ -2,9 +2,8 @@ package main
 
 import (
 	"context"
-	"errors"
-	"log"
-	"net/http"
+	"fmt"
+	"log/slog"
 	"os"
 	"os/signal"
 	"syscall"
@@ -12,52 +11,73 @@ import (
 
 	"github.com/sofi-io/sofi-dashboard/internal/config"
 	"github.com/sofi-io/sofi-dashboard/internal/database"
+	"github.com/sofi-io/sofi-dashboard/internal/handlers"
 	"github.com/sofi-io/sofi-dashboard/internal/httpapi"
+	"github.com/sofi-io/sofi-dashboard/internal/repositories"
+	"github.com/sofi-io/sofi-dashboard/internal/services"
 )
 
 func main() {
-	cfg, err := config.Load()
+	logger := slog.New(
+		slog.NewJSONHandler(os.Stdout, nil),
+	).With("component", "api")
+
+	ctx, stop := signal.NotifyContext(
+		context.Background(),
+		os.Interrupt,
+		syscall.SIGTERM,
+	)
+	defer stop()
+
+	if err := run(ctx, logger); err != nil {
+		logger.Error("api failed", "error", err)
+		os.Exit(1)
+	}
+}
+
+func run(ctx context.Context, logger *slog.Logger) error {
+	// Configuration.
+	cfg, err := config.LoadAPIConfig()
 	if err != nil {
-		log.Fatalf("load config: %v", err)
+		return fmt.Errorf("load configuration: %w", err)
 	}
 
-	ctx := context.Background()
-	db, err := database.Open(ctx, cfg.DatabaseURL)
+	// Database.
+	dbCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	db, err := database.NewPool(dbCtx, cfg.DatabaseURL)
+	cancel()
+
 	if err != nil {
-		log.Fatalf("connect database: %v", err)
+		return fmt.Errorf("initialize database: %w", err)
 	}
 	defer db.Close()
 
-	handler := httpapi.NewHandler(db)
-	server := &http.Server{
-		Addr:              cfg.APIAddr,
-		Handler:           handler,
-		ReadHeaderTimeout: 5 * time.Second,
-		ReadTimeout:       30 * time.Second,
-		WriteTimeout:      30 * time.Second,
-		IdleTimeout:       60 * time.Second,
+	// Repositories.
+	seasonRepository := repositories.NewSeasonRepository(db)
+
+	// Services.
+	seasonService := services.NewSeasonService(seasonRepository)
+
+	// Handlers.
+	seasonHandler := handlers.NewSeasonHandler(seasonService)
+
+	// Authentication.
+	admin, err := httpapi.RequireAdmin(cfg.AdminToken)
+	if err != nil {
+		return fmt.Errorf("initialize authentication: %w", err)
 	}
 
-	serverErrors := make(chan error, 1)
-	go func() {
-		log.Printf("SOFI Dashboard API listening on %s", cfg.APIAddr)
-		serverErrors <- server.ListenAndServe()
-	}()
+	// Router.
+	router := httpapi.NewRouter(seasonHandler, admin)
 
-	stop := make(chan os.Signal, 1)
-	signal.Notify(stop, syscall.SIGINT, syscall.SIGTERM)
+	// Middlewares.
+	handler := httpapi.RequestLogger(logger)(httpapi.RecoverPanic(logger)(router))
 
-	select {
-	case err := <-serverErrors:
-		if !errors.Is(err, http.ErrServerClosed) {
-			log.Fatalf("http server: %v", err)
-		}
-	case sig := <-stop:
-		log.Printf("received %s; shutting down API", sig)
-		shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-		defer cancel()
-		if err := server.Shutdown(shutdownCtx); err != nil {
-			log.Printf("shutdown API: %v", err)
-		}
+	// HTTP server.
+	server, err := httpapi.NewServer(cfg.HTTP, handler, logger)
+	if err != nil {
+		return fmt.Errorf("initialize HTTP server: %w", err)
 	}
+
+	return server.Run(ctx)
 }

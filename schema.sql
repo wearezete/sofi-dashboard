@@ -2,10 +2,10 @@
 -- PostgreSQL database dump
 --
 
-\restrict lqAGHtBzPgmjvefCbUK1Wnmu40J5vQa5dEqTXvOGmwakRLtjLpR3KtgTEwOaxUN
+\restrict 1mSALi8AAIr82fJdFrRAX2GwNeFpVHoeHhh68nITg24uEq1vrnjfflDY1sq84td
 
--- Dumped from database version 16.16
--- Dumped by pg_dump version 16.16
+-- Dumped from database version 16.16 (db88348a)
+-- Dumped by pg_dump version 16.16 (Ubuntu 16.16-0ubuntu0.24.04.1)
 
 SET statement_timeout = 0;
 SET lock_timeout = 0;
@@ -60,7 +60,8 @@ CREATE TABLE public.clubs (
     canonical_name text NOT NULL,
     slug text NOT NULL,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
-    updated_at timestamp with time zone DEFAULT now() NOT NULL
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    logo_url text
 );
 
 
@@ -688,5 +689,5 @@ ALTER TABLE ONLY public.seasons
 -- PostgreSQL database dump complete
 --
 
-\unrestrict lqAGHtBzPgmjvefCbUK1Wnmu40J5vQa5dEqTXvOGmwakRLtjLpR3KtgTEwOaxUN
+\unrestrict 1mSALi8AAIr82fJdFrRAX2GwNeFpVHoeHhh68nITg24uEq1vrnjfflDY1sq84td
 
