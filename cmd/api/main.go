@@ -53,13 +53,16 @@ func run(ctx context.Context, logger *slog.Logger) error {
 	defer db.Close()
 
 	// Repositories.
-	seasonRepository := repositories.NewSeasonRepository(db)
+	competitionRepository := repositories.NewCompetitionRepository(db)
+	// seasonRepository := repositories.NewSeasonRepository(db)
 
 	// Services.
-	seasonService := services.NewSeasonService(seasonRepository)
+	competitionService := services.NewCompetitionService(competitionRepository)
+	// seasonService := services.NewSeasonService(seasonRepository)
 
 	// Handlers.
-	seasonHandler := handlers.NewSeasonHandler(seasonService)
+	// seasonHandler := handlers.NewSeasonHandler(seasonService)
+	competitionHandler := handlers.NewCompetitionHandler(competitionService)
 
 	// Authentication.
 	admin, err := httpapi.RequireAdmin(cfg.AdminToken)
@@ -68,7 +71,7 @@ func run(ctx context.Context, logger *slog.Logger) error {
 	}
 
 	// Router.
-	router := httpapi.NewRouter(seasonHandler, admin)
+	router := httpapi.NewRouter(competitionHandler, admin)
 
 	// Middlewares.
 	handler := httpapi.RequestLogger(logger)(httpapi.RecoverPanic(logger)(router))

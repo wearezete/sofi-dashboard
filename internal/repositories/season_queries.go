@@ -14,26 +14,20 @@ const seasonColumns = `
 `
 
 const createSeasonQuery = `
-	INSERT INTO seasons (
-		competition_id,
-		name,
-		starts_on,
-		ends_on,
-		monitoring_enabled,
-		next_discovery_at
-	)
-	VALUES (
-		$1, $2, $3, $4, $5,
-		CASE
-			WHEN $5 THEN NOW()
-			ELSE NULL
-		END
-	)
-	RETURNING
-		id,
-		created_at,
-		updated_at,
-		next_discovery_at
+    INSERT INTO seasons (
+        competition_id,
+        name,
+        starts_on,
+        ends_on,
+        monitoring_enabled,
+        next_discovery_at
+    )
+    VALUES ($1, $2, $3, $4, $5, NOW())
+    RETURNING
+        id,
+        created_at,
+        updated_at,
+        next_discovery_at
 `
 
 const createSeasonSourceQuery = `
@@ -88,10 +82,60 @@ const requestSeasonDiscoveryQuery = `
 `
 
 const listDueSeasonsQuery = `
-	SELECT ` + seasonColumns + `
-	FROM seasons
-	WHERE monitoring_enabled = TRUE
-	  AND next_discovery_at <= NOW()
-	ORDER BY next_discovery_at, id
-	LIMIT $1
+    SELECT ` + seasonColumns + `
+    FROM seasons
+    WHERE next_discovery_at IS NOT NULL
+      AND next_discovery_at <= NOW()
+    ORDER BY next_discovery_at, id
+    LIMIT $1
+`
+
+const claimDueSeasonsQuery = `
+	WITH due AS (
+		SELECT id
+		FROM seasons
+		WHERE next_discovery_at IS NOT NULL
+		  AND next_discovery_at <= NOW()
+		ORDER BY next_discovery_at, id
+		LIMIT $1
+		FOR UPDATE SKIP LOCKED
+	)
+	UPDATE seasons AS s
+	SET
+		next_discovery_at = NOW() + ($2 * INTERVAL '1 second'),
+		updated_at = NOW()
+	FROM due
+	WHERE s.id = due.id
+	RETURNING
+		s.id,
+		s.competition_id,
+		s.name,
+		s.starts_on,
+		s.ends_on,
+		s.monitoring_enabled,
+		s.last_discovery_at,
+		s.next_discovery_at,
+		s.created_at,
+		s.updated_at
+`
+
+const completeDiscoveryQuery = `
+    UPDATE seasons
+    SET
+        last_discovery_at = NOW(),
+        next_discovery_at = CASE
+            WHEN monitoring_enabled
+                THEN NOW() + ($2 * INTERVAL '1 second')
+            ELSE NULL
+        END,
+        updated_at = NOW()
+    WHERE id = $1
+`
+
+const failDiscoveryQuery = `
+    UPDATE seasons
+    SET
+        next_discovery_at = NOW() + ($2 * INTERVAL '1 second'),
+        updated_at = NOW()
+    WHERE id = $1
 `

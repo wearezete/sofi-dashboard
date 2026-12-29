@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -128,6 +129,70 @@ func (r *SeasonRepository) ListDue(ctx context.Context, limit int) ([]models.Sea
 	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (models.Season, error) {
 		return scanSeason(row)
 	})
+}
+
+func (r *SeasonRepository) ClaimDue(ctx context.Context, limit int, lease time.Duration) ([]models.Season, error) {
+	if limit <= 0 {
+		return nil, errors.New("claim limit must be greater than zero")
+	}
+
+	if lease <= 0 {
+		return nil, errors.New("lease duration must be greater than zero")
+	}
+
+	rows, err := r.db.Query(
+		ctx,
+		claimDueSeasonsQuery,
+		limit,
+		lease.Seconds(),
+	)
+	if err != nil {
+		return nil, fmt.Errorf("failed to claim due seasons: %w", mapSeasonError(err))
+	}
+
+	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (models.Season, error) {
+		return scanSeason(row)
+	})
+}
+
+func (r *SeasonRepository) CompleteDiscovery(ctx context.Context, id uuid.UUID, interval time.Duration) error {
+	result, err := r.db.Exec(
+		ctx,
+		completeDiscoveryQuery,
+		id,
+		interval.Seconds(),
+	)
+	if err != nil {
+		return fmt.Errorf("failed to complete discovery: %w", mapSeasonError(err))
+	}
+
+	if result.RowsAffected() == 0 {
+		return models.ErrSeasonNotFound
+	}
+
+	return nil
+}
+
+func (r *SeasonRepository) FailDiscovery(ctx context.Context, id uuid.UUID, retryAfter time.Duration) error {
+	if retryAfter <= 0 {
+		return errors.New("retry duration must be greater than zero")
+	}
+
+	result, err := r.db.Exec(
+		ctx,
+		failDiscoveryQuery,
+		id,
+		retryAfter.Seconds(),
+	)
+	if err != nil {
+		return fmt.Errorf("failed to schedule discovery retry: %w", mapSeasonError(err))
+	}
+
+	if result.RowsAffected() == 0 {
+		return models.ErrSeasonNotFound
+	}
+
+	return nil
 }
 
 func scanSeason(row rowScanner) (models.Season, error) {

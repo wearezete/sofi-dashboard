@@ -18,6 +18,9 @@ type SeasonRepository interface {
 	ListSources(ctx context.Context, id uuid.UUID) ([]models.SeasonSource, error)
 	SetMonitoring(ctx context.Context, id uuid.UUID, enabled bool) error
 	RequestDiscovery(ctx context.Context, id uuid.UUID) error
+	ClaimDue(ctx context.Context, limit int, lease time.Duration) ([]models.Season, error)
+	CompleteDiscovery(ctx context.Context, id uuid.UUID, interval time.Duration) error
+	FailDiscovery(ctx context.Context, id uuid.UUID, retryAfter time.Duration) error
 }
 
 type SeasonService struct {
