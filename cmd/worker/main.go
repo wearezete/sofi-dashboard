@@ -8,17 +8,34 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/sofi-io/sofi-dashboard/internal/database"
+	"github.com/sofi-io/sofi-dashboard/internal/processes"
+	"github.com/sofi-io/sofi-dashboard/internal/repositories"
 	"github.com/sofi-io/sofi-dashboard/internal/worker"
+
+	"github.com/sofi-io/sofi-dashboard/internal/config"
 )
 
 func main() {
 	logger := slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: slog.LevelDebug}))
-	ctx, stop := signal.NotifyContext(
-		context.Background(),
-		os.Interrupt,
-		syscall.SIGTERM,
-	)
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+
+	cfg, err := config.LoadAPIConfig()
+	if err != nil {
+		logger.Error("Error no banco")
+	}
+	dbCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	db, err := database.NewPool(dbCtx, cfg.DatabaseURL)
+	cancel()
+
+	if err != nil {
+		logger.Error("Error no banco")
+	}
+	defer db.Close()
+	seasonRepository := repositories.NewSeasonRepository(db)
+
+	discovery := processes.NewDiscovery(logger, seasonRepository)
 
 	w, err := worker.New(
 		logger,
@@ -27,21 +44,7 @@ func main() {
 			Name:     "discovery",
 			Interval: 10 * time.Second,
 			Timeout:  5 * time.Second,
-			Process:  simulate(logger, "discovery", 2*time.Second),
-		},
-
-		worker.Routine{
-			Name:     "downloader",
-			Interval: 5 * time.Second,
-			Timeout:  10 * time.Second,
-			Process:  simulate(logger, "downloader", 2*time.Second),
-		},
-
-		worker.Routine{
-			Name:     "extractor",
-			Interval: 2 * time.Second,
-			Timeout:  5 * time.Second,
-			Process:  simulate(logger, "extractor", 1*time.Second),
+			Process:  discovery,
 		},
 	)
 
@@ -51,27 +54,4 @@ func main() {
 	}
 
 	w.Run(ctx)
-}
-
-func simulate(logger *slog.Logger, name string, duration time.Duration) worker.ProcessFunc {
-	return func(ctx context.Context) error {
-		logger.Info("processing",
-			"process", name,
-		)
-
-		timer := time.NewTimer(duration)
-		defer timer.Stop()
-
-		select {
-		case <-ctx.Done():
-			return ctx.Err()
-
-		case <-timer.C:
-			logger.Info("processing completed",
-				"process", name,
-			)
-
-			return nil
-		}
-	}
 }

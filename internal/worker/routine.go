@@ -57,7 +57,7 @@ func (r *Routine) execute(ctx context.Context, logger *slog.Logger) {
 	startAt := time.Now()
 	logger.Debug("executing routine")
 
-	err := r.Process.runOnce(runCtx)
+	err := r.Process.RunOnce(runCtx)
 	if err == nil {
 		err = runCtx.Err()
 	}
