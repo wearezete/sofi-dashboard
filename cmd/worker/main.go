@@ -33,10 +33,14 @@ func main() {
 		logger.Error("Error no banco")
 	}
 	defer db.Close()
+
+	// Repositories
 	seasonRepository := repositories.NewSeasonRepository(db)
 
+	// Processes
 	discovery := processes.NewDiscovery(logger, seasonRepository)
 
+	// Worker
 	w, err := worker.New(
 		logger,
 
