@@ -38,7 +38,7 @@ func (r *CompetitionRepository) Create(ctx context.Context, competition *models.
 	}
 
 	if err != nil {
-		return fmt.Errorf("Nao sei qual erro competition: %w", err)
+		return fmt.Errorf("insert competition: %w", err)
 	}
 
 	// Create season
