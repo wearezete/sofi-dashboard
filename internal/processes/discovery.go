@@ -9,8 +9,10 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/sofi-io/sofi-dashboard/internal/competition"
 	"github.com/sofi-io/sofi-dashboard/internal/models"
 	"github.com/sofi-io/sofi-dashboard/internal/repositories"
+	"github.com/sofi-io/sofi-dashboard/internal/sources"
 )
 
 type SeasonRepository interface {
@@ -74,7 +76,17 @@ func (d *Discovery) processSeason(ctx context.Context, season models.Season) err
 
 	source := seasonSources[0]
 
-	d.logger.Info("Processing season source", "season_id", season.ID, "source", source.SourceKey, "external_id", source.ExternalID)
+	discover, err := sources.NewDiscoverer(source.SourceKey)
+	if err != nil {
+		return fmt.Errorf("discover source error")
+	}
+
+	result, err := discover.DiscoverCompetition(ctx, source.SourceURL, competition.DiscoveryOptions{})
+	if err != nil {
+		return err
+	}
+
+	fmt.Printf("Competition %s, %d teams, %d matches, %d phases\n", result.Competition.Name, len(result.Clubs), len(result.Matches), len(result.Phases))
 
 	return nil
 }

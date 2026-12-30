@@ -46,8 +46,8 @@ func main() {
 
 		worker.Routine{
 			Name:     "discovery",
-			Interval: 10 * time.Second,
-			Timeout:  5 * time.Second,
+			Interval: 120 * time.Second,
+			Timeout:  60 * time.Second,
 			Process:  discovery,
 		},
 	)

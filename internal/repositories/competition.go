@@ -29,7 +29,7 @@ func (r *CompetitionRepository) Create(ctx context.Context, competition *models.
 	defer tx.Rollback(ctx)
 
 	c, err := scanCompetition(tx.QueryRow(ctx, getCompetitionBySlug, competition.Slug))
-	if errors.Is(err, models.ErrCompetitionNotFound) {
+	if errors.Is(err, pgx.ErrNoRows) {
 		// Create competition
 		c, err = scanCompetition(tx.QueryRow(ctx, createCompetitionQuery, competition.Slug, competition.Name))
 		if err != nil {
