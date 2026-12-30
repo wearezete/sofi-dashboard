@@ -61,17 +61,11 @@ func run(ctx context.Context, logger *slog.Logger) error {
 	// seasonService := services.NewSeasonService(seasonRepository)
 
 	// Handlers.
-	// seasonHandler := handlers.NewSeasonHandler(seasonService)
 	competitionHandler := handlers.NewCompetitionHandler(competitionService)
-
-	// Authentication.
-	admin, err := httpapi.RequireAdmin(cfg.AdminToken)
-	if err != nil {
-		return fmt.Errorf("initialize authentication: %w", err)
-	}
+	// seasonHandler := handlers.NewSeasonHandler(seasonService)
 
 	// Router.
-	router := httpapi.NewRouter(competitionHandler, admin)
+	router := httpapi.NewRouter(competitionHandler)
 
 	// Middlewares.
 	handler := httpapi.RequestLogger(logger)(httpapi.RecoverPanic(logger)(router))

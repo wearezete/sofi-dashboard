@@ -10,6 +10,7 @@ import (
 
 type CompetitionService interface {
 	Create(ctx context.Context, req models.CompetitionRequest) (*models.Competition, error)
+	// List(ctx context.Context) (*[]models.Competition, error)
 }
 
 type CompetitionHandler struct {
@@ -24,6 +25,7 @@ func NewCompetitionHandler(service CompetitionService) *CompetitionHandler {
 
 func (h *CompetitionHandler) RegisterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/competitions", h.CreateCompetition)
+	// mux.HandleFunc("GET /api/competitions", h.ListCompetitions)
 }
 
 func (h *CompetitionHandler) CreateCompetition(w http.ResponseWriter, r *http.Request) {
@@ -42,6 +44,10 @@ func (h *CompetitionHandler) CreateCompetition(w http.ResponseWriter, r *http.Re
 	w.Header().Set("Location", "api/competition/"+competition.Slug)
 	writeJSON(w, http.StatusCreated, competition)
 }
+
+// func (h *CompetitionHandler) ListCompetitions(w http.ResponseWriter, r *http.Request) {
+
+// }
 
 func writeCompetitionError(w http.ResponseWriter, err error) {
 	switch {

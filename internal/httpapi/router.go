@@ -6,12 +6,11 @@ import (
 	"github.com/sofi-io/sofi-dashboard/internal/handlers"
 )
 
-func NewRouter(competition *handlers.CompetitionHandler, admin func(http.Handler) http.Handler) *http.ServeMux {
+func NewRouter(competition *handlers.CompetitionHandler) *http.ServeMux {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /health", health)
 
 	competition.RegisterRoutes(mux)
-	// season.RegisterRoutes(mux, admin)
 
 	return mux
 }

@@ -1,5 +1,7 @@
 package repositories
 
+import "github.com/sofi-io/sofi-dashboard/internal/models"
+
 const seasonColumns = `
 	id,
 	competition_id,
@@ -14,30 +16,25 @@ const seasonColumns = `
 `
 
 const createSeasonQuery = `
-    INSERT INTO seasons (
-        competition_id,
-        name,
-        starts_on,
-        ends_on,
-        monitoring_enabled,
-        next_discovery_at
-    )
-    VALUES ($1, $2, $3, $4, $5, NOW())
+    INSERT INTO seasons (competition_id, name, next_discovery_at)
+    VALUES ($1, $2, NOW())
     RETURNING
         id,
+		competition_id,
+		name,
+		starts_on,
+		ends_on,
+		monitoring_enabled,
+		last_discovery_at,
+        next_discovery_at,
         created_at,
-        updated_at,
-        next_discovery_at
+        updated_at
 `
 
 const createSeasonSourceQuery = `
-	INSERT INTO season_sources (
-		season_id,
-		source_key,
-		external_id,
-		source_url
-	)
+	INSERT INTO season_sources (season_id, source_key, external_id, source_url)
 	VALUES ($1, $2, $3, $4)
+	RETURNING id, season_id, source_key, external_id, source_url, discovered_at
 `
 
 const getSeasonByIDQuery = `
@@ -139,3 +136,37 @@ const failDiscoveryQuery = `
         updated_at = NOW()
     WHERE id = $1
 `
+
+func scanSeason(row rowScanner) (models.Season, error) {
+	var season models.Season
+
+	err := row.Scan(
+		&season.ID,
+		&season.CompetitionID,
+		&season.Name,
+		&season.StartsOn,
+		&season.EndsOn,
+		&season.MonitoringEnabled,
+		&season.LastDiscoveryAt,
+		&season.NextDiscoveryAt,
+		&season.CreatedAt,
+		&season.UpdatedAt,
+	)
+
+	return season, err
+}
+
+func scanSeasonSource(row rowScanner) (models.SeasonSource, error) {
+	var seasonSource models.SeasonSource
+
+	err := row.Scan(
+		&seasonSource.ID,
+		&seasonSource.SeasonID,
+		&seasonSource.SourceKey,
+		&seasonSource.ExternalID,
+		&seasonSource.SourceURL,
+		&seasonSource.DiscoveredAt,
+	)
+
+	return seasonSource, err
+}

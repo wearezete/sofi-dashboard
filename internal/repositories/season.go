@@ -37,7 +37,7 @@ func (r *SeasonRepository) Create(ctx context.Context, season *models.Season, so
 		create.StartsOn,
 		create.EndsOn,
 		create.MonitoringEnabled,
-	).Scan(&create.ID, &create.CreatedAt, &create.UpdatedAt, &create.NextDiscoveryAt)
+	).Scan(&create.ID, &create.CompetitionID, &create.Name, &create.StartsOn, &create.EndsOn, &create.MonitoringEnabled, &create.LastDiscoveryAt, &create.NextDiscoveryAt, &create.CreatedAt, &create.UpdatedAt)
 
 	if err != nil {
 		return fmt.Errorf("failed to create season: %w", mapSeasonError(err))
@@ -193,25 +193,6 @@ func (r *SeasonRepository) FailDiscovery(ctx context.Context, id uuid.UUID, retr
 	}
 
 	return nil
-}
-
-func scanSeason(row rowScanner) (models.Season, error) {
-	var season models.Season
-
-	err := row.Scan(
-		&season.ID,
-		&season.CompetitionID,
-		&season.Name,
-		&season.StartsOn,
-		&season.EndsOn,
-		&season.MonitoringEnabled,
-		&season.LastDiscoveryAt,
-		&season.NextDiscoveryAt,
-		&season.CreatedAt,
-		&season.UpdatedAt,
-	)
-
-	return season, err
 }
 
 func mapSeasonError(err error) error {
