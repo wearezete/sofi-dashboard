@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	canonical "github.com/sofi-io/sofi-dashboard/internal/competition"
+	"github.com/sofi-io/sofi-dashboard/internal/models"
 )
 
 type Adapter struct {
@@ -63,14 +64,14 @@ func (a *Adapter) DiscoverCompetition(
 			Season: discovery.Competition.Season,
 			URL:    discovery.Competition.URL,
 		},
-		Clubs:    make([]canonical.Club, 0),
+		Clubs:    make([]models.DiscoveryTeam, 0),
 		Phases:   make([]canonical.Phase, 0, len(discovery.Competition.Phases)),
 		Matches:  make([]canonical.Match, 0, len(discovery.Matches)),
 		Warnings: make([]canonical.Warning, 0, len(discovery.Warnings)),
 	}
 
 	for _, club := range discovery.Clubs {
-		result.Clubs = append(result.Clubs, canonical.Club{
+		result.Clubs = append(result.Clubs, models.DiscoveryTeam{
 			ExternalID: club.ExternalID,
 			Name:       club.Name,
 			LogoURL:    club.LogoURL,

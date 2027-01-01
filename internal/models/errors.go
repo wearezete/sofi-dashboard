@@ -23,5 +23,8 @@ var (
 	ErrInvalidAdminToken = errors.New("invalid admin token")
 	ErrInternalServer    = errors.New("internal server error")
 
+	ErrTeamNotFound = errors.New("team not found")
+	ErrInvalidTeam  = errors.New("invalid team")
+
 	ErrInvalidAPIConfig = errors.New("invalid API configuration")
 )

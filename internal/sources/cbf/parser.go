@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	canonical "github.com/sofi-io/sofi-dashboard/internal/competition"
+	"github.com/sofi-io/sofi-dashboard/internal/models"
 )
 
 const sourceName = "cbf"
@@ -240,7 +241,7 @@ func decodeCompetitionData(data string) (competitionData, error) {
 	return competition, nil
 }
 
-func ParseClubs(baseURL, rawHTML string) ([]canonical.Club, error) {
+func ParseClubs(baseURL, rawHTML string) ([]models.DiscoveryTeam, error) {
 	data, err := extractStructuredData(rawHTML)
 	if err != nil {
 		return nil, fmt.Errorf(
@@ -259,7 +260,7 @@ func ParseClubs(baseURL, rawHTML string) ([]canonical.Club, error) {
 
 	const marker = `{"cod_time":`
 
-	clubs := make([]canonical.Club, 0)
+	clubs := make([]models.DiscoveryTeam, 0)
 	seen := make(map[string]struct{})
 	offset := 0
 
@@ -295,7 +296,7 @@ func ParseClubs(baseURL, rawHTML string) ([]canonical.Club, error) {
 
 		seen[club.ID] = struct{}{}
 
-		clubs = append(clubs, canonical.Club{
+		clubs = append(clubs, models.DiscoveryTeam{
 			ExternalID: club.ID,
 			Name:       club.Name,
 			LogoURL:    club.LogoURL,

@@ -8,6 +8,7 @@ import (
 	"strconv"
 
 	canonical "github.com/sofi-io/sofi-dashboard/internal/competition"
+	"github.com/sofi-io/sofi-dashboard/internal/models"
 	"github.com/sofi-io/sofi-dashboard/internal/sources/httpclient"
 )
 
@@ -99,7 +100,7 @@ func (a *Adapter) DiscoverCompetition(
 		)
 	}
 
-	clubs := make([]canonical.Club, 0)
+	clubs := make([]models.DiscoveryTeam, 0)
 	matches := make([]canonical.Match, 0)
 
 	seenClubs := make(map[string]struct{})

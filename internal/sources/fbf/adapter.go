@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	canonical "github.com/sofi-io/sofi-dashboard/internal/competition"
+	"github.com/sofi-io/sofi-dashboard/internal/models"
 	"github.com/sofi-io/sofi-dashboard/internal/sources/httpclient"
 )
 
@@ -78,8 +79,8 @@ func (a *Adapter) DiscoverCompetition(
 	}, nil
 }
 
-func (a *Adapter) discoverPhases(ctx context.Context, competitionURL string, phases []canonical.Phase) ([]canonical.Club, []canonical.Match, error) {
-	clubs := make([]canonical.Club, 0)
+func (a *Adapter) discoverPhases(ctx context.Context, competitionURL string, phases []canonical.Phase) ([]models.DiscoveryTeam, []canonical.Match, error) {
+	clubs := make([]models.DiscoveryTeam, 0)
 	matches := make([]canonical.Match, 0)
 
 	seenClubs := make(map[string]struct{})

@@ -11,6 +11,7 @@ import (
 	"github.com/PuerkitoBio/goquery"
 
 	canonical "github.com/sofi-io/sofi-dashboard/internal/competition"
+	"github.com/sofi-io/sofi-dashboard/internal/models"
 )
 
 const sourceName = "fbf"
@@ -163,7 +164,7 @@ func ParsePhases(competitionURL string, rawHTML string) ([]canonical.Phase, erro
 	return phases, nil
 }
 
-func ParseClubs(competitionURL string, rawHTML string) ([]canonical.Club, error) {
+func ParseClubs(competitionURL string, rawHTML string) ([]models.DiscoveryTeam, error) {
 	doc, err := goquery.NewDocumentFromReader(strings.NewReader(rawHTML))
 	if err != nil {
 		return nil, fmt.Errorf(
@@ -172,7 +173,7 @@ func ParseClubs(competitionURL string, rawHTML string) ([]canonical.Club, error)
 		)
 	}
 
-	clubs := make([]canonical.Club, 0)
+	clubs := make([]models.DiscoveryTeam, 0)
 	seen := make(map[string]struct{})
 
 	var parseError error
@@ -224,7 +225,7 @@ func ParseClubs(competitionURL string, rawHTML string) ([]canonical.Club, error)
 
 			clubs = append(
 				clubs,
-				canonical.Club{
+				models.DiscoveryTeam{
 					ExternalID: clubID,
 					Name:       name,
 					LogoURL:    logoURL,

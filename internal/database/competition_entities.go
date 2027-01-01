@@ -7,6 +7,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/sofi-io/sofi-dashboard/internal/competition"
+	"github.com/sofi-io/sofi-dashboard/internal/models"
 )
 
 func (r *CompetitionRepository) saveClubsAndPhases(
@@ -83,7 +84,7 @@ func (r *CompetitionRepository) saveClub(
 	ctx context.Context,
 	tx pgx.Tx,
 	source string,
-	club competition.Club,
+	club models.DiscoveryTeam,
 ) error {
 	externalID := strings.TrimSpace(club.ExternalID)
 	name := strings.TrimSpace(club.Name)

@@ -6,6 +6,7 @@ import (
 	"net/url"
 
 	canonical "github.com/sofi-io/sofi-dashboard/internal/competition"
+	"github.com/sofi-io/sofi-dashboard/internal/models"
 	"github.com/sofi-io/sofi-dashboard/internal/sources/httpclient"
 )
 
@@ -71,7 +72,7 @@ func (a *Adapter) DiscoverCompetition(
 
 func (a *Adapter) discoverMatches(
 	ctx context.Context,
-	clubs []canonical.Club,
+	clubs []models.DiscoveryTeam,
 ) ([]canonical.Match, error) {
 	matches := make([]canonical.Match, 0)
 	seen := make(map[string]struct{})

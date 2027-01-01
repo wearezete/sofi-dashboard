@@ -3,15 +3,10 @@ package models
 import "time"
 
 type DiscoveryResult struct {
-	Competition DiscoveryCompetition
-	Season      DiscoverySeason
-	Teams       []DiscoveryTeam
-	Phases      []DiscoveryPhase
-	Matches     []DiscoveryMatch
-}
-
-type DiscoveryCompetition struct {
-	Name string
+	Season  DiscoverySeason
+	Teams   []Team
+	Phases  []DiscoveryPhase
+	Matches []DiscoveryMatch
 }
 
 type DiscoverySeason struct {
@@ -23,7 +18,7 @@ type DiscoverySeason struct {
 type DiscoveryTeam struct {
 	ExternalID string
 	Name       string
-	ShortName  string
+	URL        string
 	LogoURL    string
 }
 

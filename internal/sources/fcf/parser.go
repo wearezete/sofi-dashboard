@@ -10,6 +10,7 @@ import (
 	"time"
 
 	canonical "github.com/sofi-io/sofi-dashboard/internal/competition"
+	"github.com/sofi-io/sofi-dashboard/internal/models"
 )
 
 const (
@@ -112,8 +113,8 @@ func ParsePhases(rawJSON string) ([]canonical.Phase, error) {
 	return phases, nil
 }
 
-func ParseClubs(rounds []roundResponse) ([]canonical.Club, error) {
-	clubs := make([]canonical.Club, 0)
+func ParseClubs(rounds []roundResponse) ([]models.DiscoveryTeam, error) {
+	clubs := make([]models.DiscoveryTeam, 0)
 	seen := make(map[int]struct{})
 
 	for _, round := range rounds {
@@ -147,7 +148,7 @@ func ParseClubs(rounds []roundResponse) ([]canonical.Club, error) {
 					logoURL = baseURL + "/" + strings.TrimLeft(team.Logo, "/")
 				}
 
-				clubs = append(clubs, canonical.Club{
+				clubs = append(clubs, models.DiscoveryTeam{
 					ExternalID: strconv.Itoa(team.ID),
 					Name:       name,
 					LogoURL:    logoURL,

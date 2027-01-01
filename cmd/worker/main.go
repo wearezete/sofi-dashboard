@@ -11,6 +11,7 @@ import (
 	"github.com/sofi-io/sofi-dashboard/internal/database"
 	"github.com/sofi-io/sofi-dashboard/internal/processes"
 	"github.com/sofi-io/sofi-dashboard/internal/repositories"
+	"github.com/sofi-io/sofi-dashboard/internal/services"
 	"github.com/sofi-io/sofi-dashboard/internal/worker"
 
 	"github.com/sofi-io/sofi-dashboard/internal/config"
@@ -36,9 +37,13 @@ func main() {
 
 	// Repositories
 	seasonRepository := repositories.NewSeasonRepository(db)
+	teamRepository := repositories.NewTeamRepository(db)
+
+	// Services
+	teamService := services.NewTeamService(teamRepository)
 
 	// Processes
-	discovery := processes.NewDiscovery(logger, seasonRepository)
+	discovery := processes.NewDiscovery(logger, seasonRepository, teamService)
 
 	// Worker
 	w, err := worker.New(
@@ -46,8 +51,8 @@ func main() {
 
 		worker.Routine{
 			Name:     "discovery",
-			Interval: 120 * time.Second,
-			Timeout:  60 * time.Second,
+			Interval: 600 * time.Second,
+			Timeout:  300 * time.Second,
 			Process:  discovery,
 		},
 	)

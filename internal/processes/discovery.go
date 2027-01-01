@@ -22,12 +22,19 @@ type SeasonRepository interface {
 	FailDiscovery(ctx context.Context, id uuid.UUID, retryAfter time.Duration) error
 }
 
+type TeamService interface {
+	// GetBySlug(ctx context.Context, slug string)
+	// ListTeamsForSeason(ctx context.Context, seasonID uuid.UUID)
+	SaveTeamForSeason(ctx context.Context, seasonID uuid.UUID, team *models.DiscoveryTeam) error
+}
+
 type Discovery struct {
 	seasonRepository SeasonRepository
+	teamService      TeamService
 	logger           *slog.Logger
 }
 
-func NewDiscovery(logger *slog.Logger, seasonRepository *repositories.SeasonRepository) *Discovery {
+func NewDiscovery(logger *slog.Logger, seasonRepository *repositories.SeasonRepository, teamService TeamService) *Discovery {
 	if logger == nil {
 		logger = slog.Default()
 	}
@@ -35,6 +42,7 @@ func NewDiscovery(logger *slog.Logger, seasonRepository *repositories.SeasonRepo
 	return &Discovery{
 		logger:           logger,
 		seasonRepository: seasonRepository,
+		teamService:      teamService,
 	}
 }
 
@@ -52,41 +60,64 @@ func (d *Discovery) RunOnce(ctx context.Context) error {
 	}
 
 	for _, season := range seasons {
-		if err := d.processSeason(ctx, season); err != nil {
+		seasonSource, err := d.processSeason(ctx, season)
+		if err != nil {
 			d.logger.Error("Failed to process season", "season_id", season.ID, "error", err)
+			continue
+		}
+
+		discover, err := sources.NewDiscoverer(seasonSource.SourceKey)
+		if err != nil {
+			d.logger.Error("Failed to create discoverer source", "season_id", season.ID, "source_key", seasonSource.SourceKey, "error", err)
+		}
+
+		result, err := discover.DiscoverCompetition(ctx, seasonSource.SourceURL, competition.DiscoveryOptions{})
+		if err != nil {
+			d.logger.Error("Failed to discover competition", "season_id", season.ID, "source_key", seasonSource.SourceKey, "error", err)
+		}
+
+		if err = d.processTeams(ctx, season.ID, result.Clubs); err != nil {
+			d.logger.Error("Failed to process teams", "season_id", season.ID, "error", err)
+		}
+
+		if err = d.processMatches(ctx, season.ID, result.Matches); err != nil {
+			d.logger.Error("Failed to process matches", "season_id", season.ID, "error", err)
 		}
 	}
 
 	return nil
 }
 
-func (d *Discovery) processSeason(ctx context.Context, season models.Season) error {
+func (d *Discovery) processSeason(ctx context.Context, season models.Season) (*models.SeasonSource, error) {
 	seasonSources, err := d.seasonRepository.ListSources(ctx, season.ID)
 	if err != nil {
-		return fmt.Errorf("list season sources: %w", err)
+		return nil, fmt.Errorf("list season sources: %w", err)
 	}
 
 	if len(seasonSources) == 0 {
-		return errors.New("season has no registered source")
+		return nil, errors.New("season has no registered source")
 	}
 
 	if len(seasonSources) > 1 {
 		d.logger.Warn("Season has multiple sources; only the first will be processed", "season_id", season.ID, "source_count", len(seasonSources))
 	}
 
-	source := seasonSources[0]
+	// fmt.Printf("%s, %d teams, %d matches, %d phases\n", oldResult.Competition.Name, len(result.Teams), len(result.Matches), len(result.Phases))
 
-	discover, err := sources.NewDiscoverer(source.SourceKey)
-	if err != nil {
-		return fmt.Errorf("discover source error")
+	return &seasonSources[0], nil
+}
+
+func (d *Discovery) processTeams(ctx context.Context, seasonID uuid.UUID, team []models.DiscoveryTeam) error {
+	for _, t := range team {
+		if err := d.teamService.SaveTeamForSeason(ctx, seasonID, &t); err != nil {
+			d.logger.Error("Failed to save team for season", "season_id", seasonID, "team_name", t.Name, "error", err)
+			continue
+		}
 	}
 
-	result, err := discover.DiscoverCompetition(ctx, source.SourceURL, competition.DiscoveryOptions{})
-	if err != nil {
-		return err
-	}
+	return nil
+}
 
-	fmt.Printf("Competition %s, %d teams, %d matches, %d phases\n", result.Competition.Name, len(result.Clubs), len(result.Matches), len(result.Phases))
-
+func (d *Discovery) processMatches(ctx context.Context, seasonID uuid.UUID, matches []competition.Match) error {
 	return nil
 }

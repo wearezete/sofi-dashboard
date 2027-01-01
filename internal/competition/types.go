@@ -1,6 +1,10 @@
 package competition
 
-import "context"
+import (
+	"context"
+
+	"github.com/sofi-io/sofi-dashboard/internal/models"
+)
 
 type Competition struct {
 	Source       string `json:"source"`
@@ -91,11 +95,11 @@ type Warning struct {
 }
 
 type Result struct {
-	Competition Competition `json:"competition"`
-	Clubs       []Club      `json:"clubs"`
-	Phases      []Phase     `json:"phases"`
-	Matches     []Match     `json:"matches"`
-	Warnings    []Warning   `json:"warnings,omitempty"`
+	Competition Competition            `json:"competition"`
+	Clubs       []models.DiscoveryTeam `json:"teams"`
+	Phases      []Phase                `json:"phases"`
+	Matches     []Match                `json:"matches"`
+	Warnings    []Warning              `json:"warnings,omitempty"`
 }
 
 type DiscoveryOptions struct {
