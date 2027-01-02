@@ -88,10 +88,10 @@ func (d *Discovery) RunOnce(ctx context.Context) error {
 			continue
 		}
 
-		if err = d.processMatches(ctx, season.ID, result.Matches); err != nil {
-			d.logger.Error("Failed to process matches", "season_id", season.ID, "error", err)
-			continue
-		}
+		// if err = d.processMatches(ctx, season.ID, result.Matches); err != nil {
+		// 	d.logger.Error("Failed to process matches", "season_id", season.ID, "error", err)
+		// 	continue
+		// }
 	}
 
 	return nil
@@ -116,7 +116,7 @@ func (d *Discovery) processSeason(ctx context.Context, season models.Season) (*m
 	return &seasonSources[0], nil
 }
 
-func (d *Discovery) processTeams(ctx context.Context, seasonID uuid.UUID, teams []models.DiscoveryTeam) (error) {
+func (d *Discovery) processTeams(ctx context.Context, seasonID uuid.UUID, teams []models.DiscoveryTeam) error {
 	for _, team := range teams {
 		if err := d.teamService.SaveTeamForSeason(ctx, seasonID, &team); err != nil {
 			d.logger.Error("Failed to save team for season", "season_id", seasonID, "team_name", team.Name, "error", err)
@@ -127,13 +127,13 @@ func (d *Discovery) processTeams(ctx context.Context, seasonID uuid.UUID, teams 
 	return nil
 }
 
-func (d *Discovery) processMatches(ctx context.Context, seasonID uuid.UUID, matches []models.DiscoveryMatch) error {
-	for _, match := range matches {
-		if err := d.matchService.SaveMatchForSeason(ctx, seasonID, &match); err != nil {
-			d.logger.Info("Processing match", "season_id", seasonID, "match_external_id", match)
-			continue
-		}
-	}
+// func (d *Discovery) processMatches(ctx context.Context, seasonID uuid.UUID, matches []models.DiscoveryMatch) error {
+// 	for _, match := range matches {
+// 		if err := d.matchService.SaveMatchForSeason(ctx, seasonID, &match); err != nil {
+// 			d.logger.Info("Processing match", "season_id", seasonID, "match_external_id", match)
+// 			continue
+// 		}
+// 	}
 
-	return nil
-}
+// 	return nil
+// }
