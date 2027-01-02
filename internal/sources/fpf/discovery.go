@@ -6,10 +6,12 @@ import (
 	"fmt"
 	"net/url"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 
 	canonical "github.com/sofi-io/sofi-dashboard/internal/competition"
+	"github.com/sofi-io/sofi-dashboard/internal/models"
 )
 
 type DiscoveryWarning struct {
@@ -21,10 +23,10 @@ type DiscoveryWarning struct {
 }
 
 type DiscoveryResult struct {
-	Competition *Competition       `json:"competition"`
-	Matches     []Match            `json:"matches"`
-	Warnings    []DiscoveryWarning `json:"warnings,omitempty"`
-	Clubs       []Club             `json:"clubs"`
+	Competition *Competition            `json:"competition"`
+	Matches     []models.DiscoveryMatch `json:"matches"`
+	Warnings    []DiscoveryWarning      `json:"warnings,omitempty"`
+	Clubs       []models.DiscoveryTeam  `json:"clubs"`
 }
 
 type phaseResponse struct {
@@ -34,7 +36,7 @@ type phaseResponse struct {
 
 type matchDocumentResult struct {
 	index     int
-	documents []Document
+	documents []models.DiscoveryDocument
 	warning   *DiscoveryWarning
 }
 
@@ -68,8 +70,8 @@ func (c *Client) DiscoverCompetition(
 
 	result := &DiscoveryResult{
 		Competition: competition,
-		Matches:     make([]Match, 0),
-		Clubs:       make([]Club, 0),
+		Matches:     make([]models.DiscoveryMatch, 0),
+		Clubs:       make([]models.DiscoveryTeam, 0),
 	}
 
 	phaseEndpoint, err := resolveEndpoint(
@@ -256,12 +258,156 @@ func (c *Client) DiscoverCompetition(
 	return result, nil
 }
 
+func (c *Client) NewDiscoverCompetiton(ctx context.Context, competitionPageURL string) (*models.DiscoveryResult, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+
+	competitionPageHTML, err := c.GetHTML(ctx, competitionPageURL, "")
+	if err != nil {
+		return nil, fmt.Errorf("fetch competition page: %w", err)
+	}
+
+	result := &models.DiscoveryResult{
+		Teams:   make([]models.DiscoveryTeam, 0),
+		Matches: make([]models.DiscoveryMatch, 0),
+	}
+
+	teams, err := c.getCompetitionTeams(ctx, competitionPageURL, competitionPageHTML)
+	if err != nil {
+		return nil, fmt.Errorf("failed get competition teams %w:", err)
+	}
+
+	matches, err := c.getCompetitionMatches(ctx, competitionPageURL, competitionPageHTML)
+	if err != nil {
+		return nil, fmt.Errorf("failed get competition matches %w:", err)
+	}
+
+	result.Teams = teams
+	result.Matches = matches
+
+	return result, nil
+
+}
+
+func (c *Client) getCompetitionTeams(ctx context.Context, competitionPageURL string, competitionPageHTML string) ([]models.DiscoveryTeam, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+
+	// TODO: Refactor scraper pipeline
+	competition, err := ParseCompetition(competitionPageURL, competitionPageHTML)
+	if err != nil {
+		return nil, fmt.Errorf("parse competition: %w", err)
+	}
+
+	classificationEndpoint, err := resolveEndpoint(competitionPageURL, "classificacao_ajax_ver2.php")
+	if err != nil {
+		return nil, fmt.Errorf("resolve classification endpoint: %w", err)
+	}
+
+	seen := make(map[string]struct{})
+	teams := make([]models.DiscoveryTeam, 0)
+
+	for _, phase := range competition.Phases {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+
+		form := url.Values{"idcampeonato": {competition.ExternalID}, "idfase": {phase.ExternalID}}
+		body, err := c.PostForm(ctx, classificationEndpoint, competitionPageURL, form)
+		if err != nil {
+			return nil, fmt.Errorf("fetch classification for phase %s: %w", phase.ExternalID, err)
+		}
+
+		clubs, err := ParseClubs(string(body))
+		if err != nil {
+			return nil, fmt.Errorf("parse clubs for phase %s: %w", phase.ExternalID, err)
+		}
+
+		for _, team := range clubs {
+			if _, exists := seen[team.ExternalID]; exists {
+				continue
+			}
+
+			seen[team.ExternalID] = struct{}{}
+
+			teams = append(teams, team)
+		}
+	}
+
+	return teams, nil
+}
+
+func (c *Client) getCompetitionMatches(ctx context.Context, competitionPageURL string, competitionPageHTML string) ([]models.DiscoveryMatch, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+
+	// TODO: Refactor scraper pipeline
+	competition, err := ParseCompetition(competitionPageURL, competitionPageHTML)
+	if err != nil {
+		return nil, fmt.Errorf("parse competition: %w", err)
+	}
+
+	phaseEndpoint, err := resolveEndpoint(competitionPageURL, "jogos_ajax_ver2.php")
+	if err != nil {
+		return nil, fmt.Errorf("resolve matches endpoint: %w", err)
+	}
+
+	seen := make(map[string]struct{})
+	matches := make([]models.DiscoveryMatch, 0)
+
+	for _, phase := range competition.Phases {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+
+		initialRound := phase.InitialRound
+		if initialRound < 1 {
+			initialRound = 1
+		}
+
+		form := url.Values{"idcampeonato": {competition.ExternalID}, "idfase": {phase.ExternalID}, "rodada": {strconv.Itoa(initialRound)}}
+		body, err := c.PostForm(ctx, phaseEndpoint, competitionPageURL, form)
+		if err != nil {
+			return nil, fmt.Errorf("fetch matches for phase %s: %w", phase.ExternalID, err)
+		}
+
+		var response phaseResponse
+		if err := json.Unmarshal(body, &response); err != nil {
+			return nil, fmt.Errorf("decode matches for phase %s: %w", phase.ExternalID, err)
+		}
+
+		phaseMatches, err := ParseMatches(competitionPageURL, competition.ExternalID, phase.ExternalID, phase.Name, response.HTML)
+		if err != nil {
+			return nil, fmt.Errorf("parse matches for phase %s: %w", phase.ExternalID, err)
+		}
+
+		for _, match := range phaseMatches {
+			if _, exists := seen[match.ExternalID]; exists {
+				continue
+			}
+
+			seen[match.ExternalID] = struct{}{}
+			matches = append(matches, match)
+		}
+	}
+
+	sort.Slice(matches, func(i, j int) bool {
+		return matches[i].ExternalID < matches[j].ExternalID
+	})
+
+	return matches, nil
+
+}
+
 func discoverMatchDocuments(
 	ctx context.Context,
 	client *Client,
-	matches []Match,
+	matches []models.DiscoveryMatch,
 	concurrency int,
-) ([]Match, []DiscoveryWarning) {
+) ([]models.DiscoveryMatch, []DiscoveryWarning) {
 	if len(matches) == 0 {
 		return matches, nil
 	}
@@ -323,7 +469,7 @@ func discoverMatchDocuments(
 		close(results)
 	}()
 
-	output := make([]Match, len(matches))
+	output := make([]models.DiscoveryMatch, len(matches))
 	copy(output, matches)
 
 	var warnings []DiscoveryWarning
@@ -357,8 +503,8 @@ func discoverMatchDocuments(
 // infoJogo AJAX endpoint and parses the published documents.
 func (c *Client) DiscoverMatchDocuments(
 	ctx context.Context,
-	match Match,
-) ([]Document, error) {
+	match models.DiscoveryMatch,
+) ([]models.DiscoveryDocument, error) {
 	detailHTML, err := c.GetHTML(
 		ctx,
 		match.URL,
@@ -402,21 +548,10 @@ func (c *Client) DiscoverMatchDocuments(
 		return nil, fmt.Errorf("parse match documents: %w", err)
 	}
 
-	hasFinancialBulletin := false
-
-	for _, document := range documents {
-		if document.Type == DocumentFinancialBulletin {
-			hasFinancialBulletin = true
-			break
-		}
-	}
-
-	if !hasFinancialBulletin {
-		documents = append(documents, Document{
-			Type:   DocumentFinancialBulletin,
-			Status: DocumentPending,
-		})
-	}
+	documents = append(documents, models.DiscoveryDocument{
+		Name: "Financial Bulletin",
+		URL:  match.URL,
+	})
 
 	return documents, nil
 }

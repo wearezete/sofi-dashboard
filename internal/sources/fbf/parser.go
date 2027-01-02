@@ -7,6 +7,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/PuerkitoBio/goquery"
 
@@ -105,7 +106,7 @@ func ParseCompetition(competitionURL string, rawHTML string) (canonical.Competit
 	}, nil
 }
 
-func ParsePhases(competitionURL string, rawHTML string) ([]canonical.Phase, error) {
+func ParsePhases(competitionURL string, rawHTML string) ([]models.DiscoveryPhase, error) {
 	doc, err := goquery.NewDocumentFromReader(strings.NewReader(rawHTML))
 	if err != nil {
 		return nil, fmt.Errorf(
@@ -114,7 +115,7 @@ func ParsePhases(competitionURL string, rawHTML string) ([]canonical.Phase, erro
 		)
 	}
 
-	phases := make([]canonical.Phase, 0)
+	phases := make([]models.DiscoveryPhase, 0)
 	seen := make(map[string]struct{})
 
 	doc.Find(".fase-links a[href]").Each(
@@ -145,7 +146,7 @@ func ParsePhases(competitionURL string, rawHTML string) ([]canonical.Phase, erro
 
 			phases = append(
 				phases,
-				canonical.Phase{
+				models.DiscoveryPhase{
 					ExternalID: phaseID,
 					Name:       competitionName,
 					Order:      len(phases) + 1,
@@ -250,7 +251,7 @@ func ParseClubs(competitionURL string, rawHTML string) ([]models.DiscoveryTeam, 
 	return clubs, nil
 }
 
-func ParseMatches(phaseURL string, rawHTML string, phase canonical.Phase) ([]canonical.Match, error) {
+func ParseMatches(phaseURL string, rawHTML string, phase models.DiscoveryPhase) ([]models.DiscoveryMatch, error) {
 	doc, err := goquery.NewDocumentFromReader(strings.NewReader(rawHTML))
 	if err != nil {
 		return nil, fmt.Errorf(
@@ -259,7 +260,7 @@ func ParseMatches(phaseURL string, rawHTML string, phase canonical.Phase) ([]can
 		)
 	}
 
-	matches := make([]canonical.Match, 0)
+	matches := make([]models.DiscoveryMatch, 0)
 	seen := make(map[string]struct{})
 
 	var parseError error
@@ -372,7 +373,7 @@ func ParseMatches(phaseURL string, rawHTML string, phase canonical.Phase) ([]can
 						return false // break
 					}
 
-					venue, date, matchTime := parseMatchDateTime(
+					venue, _, _ := parseMatchDateTime(
 						strings.TrimSpace(matchSelection.Find(".data-hora-card-jogo").Text()),
 					)
 
@@ -380,27 +381,19 @@ func ParseMatches(phaseURL string, rawHTML string, phase canonical.Phase) ([]can
 						matchSelection.Find(".hora-confronto-card"),
 					)
 
-					status := canonical.MatchPending
-					if homeScore != nil && awayScore != nil {
-						status = canonical.MatchCompleted
-					}
-
 					matches = append(
 						matches,
-						canonical.Match{
-							ExternalID:         matchID,
-							URL:                matchURL,
-							PhaseExternalID:    phase.ExternalID,
-							PhaseName:          phase.Name,
-							Round:              round,
-							DateText:           date,
-							TimeText:           matchTime,
-							Venue:              venue,
-							HomeClubExternalID: homeID,
-							AwayClubExternalID: awayID,
-							HomeScore:          homeScore,
-							AwayScore:          awayScore,
-							Status:             status,
+						models.DiscoveryMatch{
+							ExternalID: matchID,
+							URL:        matchURL,
+							PhaseName:  phase.Name,
+							Round:      round,
+							Date:       &time.Time{},
+							Venue:      venue,
+							HomeTeamID: homeID,
+							AwayTeamID: awayID,
+							HomeScore:  homeScore,
+							AwayScore:  awayScore,
 						},
 					)
 
@@ -428,7 +421,7 @@ func ParseMatches(phaseURL string, rawHTML string, phase canonical.Phase) ([]can
 	return matches, nil
 }
 
-func ParseDocuments(matchURL string, rawHTML string) ([]canonical.Document, error) {
+func ParseDocuments(matchURL string, rawHTML string) ([]models.DiscoveryDocument, error) {
 	doc, err := goquery.NewDocumentFromReader(strings.NewReader(rawHTML))
 	if err != nil {
 		return nil, fmt.Errorf(
@@ -437,7 +430,7 @@ func ParseDocuments(matchURL string, rawHTML string) ([]canonical.Document, erro
 		)
 	}
 
-	documents := make([]canonical.Document, 0)
+	documents := make([]models.DiscoveryDocument, 0)
 
 	section := doc.Find("h6").FilterFunction(
 		func(_ int, s *goquery.Selection) bool {
@@ -517,10 +510,9 @@ func ParseDocuments(matchURL string, rawHTML string) ([]canonical.Document, erro
 
 			documents = append(
 				documents,
-				canonical.Document{
-					Type:   documentType,
-					URL:    documentURL,
-					Status: canonical.DocumentDiscovered,
+				models.DiscoveryDocument{
+					Name: string(documentType),
+					URL:  documentURL,
 				},
 			)
 

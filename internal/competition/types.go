@@ -95,11 +95,11 @@ type Warning struct {
 }
 
 type Result struct {
-	Competition Competition            `json:"competition"`
-	Clubs       []models.DiscoveryTeam `json:"teams"`
-	Phases      []Phase                `json:"phases"`
-	Matches     []Match                `json:"matches"`
-	Warnings    []Warning              `json:"warnings,omitempty"`
+	Competition Competition             `json:"competition"`
+	Clubs       []models.DiscoveryTeam  `json:"teams"`
+	Phases      []models.DiscoveryPhase `json:"phases"`
+	Matches     []models.DiscoveryMatch `json:"matches"`
+	Warnings    []Warning               `json:"warnings,omitempty"`
 }
 
 type DiscoveryOptions struct {

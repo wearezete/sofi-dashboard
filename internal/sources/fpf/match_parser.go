@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/sofi-io/sofi-dashboard/internal/models"
 	"golang.org/x/net/html"
 )
 
@@ -21,7 +22,7 @@ func ParseMatches(
 	phaseID string,
 	phaseName string,
 	rawHTML string,
-) ([]Match, error) {
+) ([]models.DiscoveryMatch, error) {
 	doc, err := html.Parse(strings.NewReader(rawHTML))
 	if err != nil {
 		return nil, fmt.Errorf("parse matches HTML: %w", err)
@@ -37,7 +38,7 @@ func ParseMatches(
 		return nil, fmt.Errorf("no match rounds found")
 	}
 
-	var matches []Match
+	var matches []models.DiscoveryMatch
 
 	for _, slide := range slides {
 		round, err := extractRound(slide)
@@ -101,11 +102,9 @@ func parseMatchContainer(
 	phaseName string,
 	round int,
 	container *html.Node,
-) (Match, error) {
-	var result Match
+) (models.DiscoveryMatch, error) {
+	var result models.DiscoveryMatch
 
-	result.CompetitionID = competitionID
-	result.PhaseID = phaseID
 	result.PhaseName = phaseName
 	result.Round = round
 
@@ -127,8 +126,8 @@ func parseMatchContainer(
 		)
 	}
 
-	result.DateText = strings.TrimSpace(parts[0])
-	result.TimeText = strings.TrimSpace(parts[1])
+	// result.DateText = strings.TrimSpace(parts[0])
+	// result.TimeText = strings.TrimSpace(parts[1])
 	result.Venue = strings.TrimSpace(
 		strings.Join(parts[2:], " - "),
 	)
@@ -157,8 +156,8 @@ func parseMatchContainer(
 		)
 	}
 
-	result.HomeClubExternalID = clubIDs[0]
-	result.AwayClubExternalID = clubIDs[1]
+	result.HomeTeamID = clubIDs[0]
+	result.AwayTeamID = clubIDs[1]
 
 	// Score.
 	scoreContainer := findFirstByClass(container, "result")
@@ -185,12 +184,7 @@ func parseMatchContainer(
 
 			result.HomeScore = &homeScore
 			result.AwayScore = &awayScore
-			result.Status = MatchCompleted
 		}
-	}
-
-	if result.Status == "" {
-		result.Status = MatchScheduled
 	}
 
 	// Match ID and URL.

@@ -6,20 +6,21 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/sofi-io/sofi-dashboard/internal/models"
 	"golang.org/x/net/html"
 )
 
 var clubShieldPattern = regexp.MustCompile(`/clubes/(\d+)/escudo`)
 
 // ParseClubs extracts unique clubs from an FPF classification table.
-func ParseClubs(rawHTML string) ([]Club, error) {
+func ParseClubs(rawHTML string) ([]models.DiscoveryTeam, error) {
 	doc, err := html.Parse(strings.NewReader(rawHTML))
 	if err != nil {
 		return nil, fmt.Errorf("parse classification HTML: %w", err)
 	}
 
 	seen := make(map[string]bool)
-	clubs := make([]Club, 0)
+	clubs := make([]models.DiscoveryTeam, 0)
 
 	rows := findElementsByTag(doc, "tr")
 
@@ -59,7 +60,7 @@ func ParseClubs(rawHTML string) ([]Club, error) {
 
 		seen[externalID] = true
 
-		clubs = append(clubs, Club{
+		clubs = append(clubs, models.DiscoveryTeam{
 			ExternalID: externalID,
 			Name:       name,
 			LogoURL:    logoURL,

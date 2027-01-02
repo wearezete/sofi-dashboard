@@ -73,8 +73,8 @@ func (a *Adapter) DiscoverCompetition(
 func (a *Adapter) discoverMatches(
 	ctx context.Context,
 	clubs []models.DiscoveryTeam,
-) ([]canonical.Match, error) {
-	matches := make([]canonical.Match, 0)
+) ([]models.DiscoveryMatch, error) {
+	matches := make([]models.DiscoveryMatch, 0)
 	seen := make(map[string]struct{})
 
 	for _, club := range clubs {
@@ -137,8 +137,8 @@ func (a *Adapter) discoverMatches(
 
 func (a *Adapter) discoverMatchDetails(
 	ctx context.Context,
-	matches []canonical.Match,
-	phases []canonical.Phase,
+	matches []models.DiscoveryMatch,
+	phases []models.DiscoveryPhase,
 ) error {
 	for i := range matches {
 		matchURL, err := url.Parse(matches[i].URL)

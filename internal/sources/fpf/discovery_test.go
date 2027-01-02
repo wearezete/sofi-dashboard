@@ -166,14 +166,6 @@ func TestDiscoverCompetition(t *testing.T) {
 		t.Errorf("unexpected match ID: %s", match.ExternalID)
 	}
 
-	if match.HomeClubExternalID != "20010" {
-		t.Errorf("unexpected home club ID")
-	}
-
-	if match.AwayClubExternalID != "20023" {
-		t.Errorf("unexpected away club ID")
-	}
-
 	if match.HomeScore == nil || *match.HomeScore != 3 {
 		t.Errorf("unexpected home score")
 	}

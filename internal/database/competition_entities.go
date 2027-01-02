@@ -216,7 +216,7 @@ func (r *CompetitionRepository) savePhase(
 	tx pgx.Tx,
 	source string,
 	seasonID string,
-	phase competition.Phase,
+	phase models.DiscoveryPhase,
 	sourceURL string,
 ) error {
 	externalID := strings.TrimSpace(phase.ExternalID)

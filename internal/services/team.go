@@ -24,21 +24,21 @@ func NewTeamService(repository TeamRepository) *TeamService {
 	}
 }
 
-func (s *TeamService) SaveTeamForSeason(ctx context.Context, seasonID uuid.UUID, team *models.DiscoveryTeam) error {
+func (s *TeamService) SaveTeamForSeason(ctx context.Context, seasonID uuid.UUID, team *models.DiscoveryTeam) (*models.Team, error) {
 	if seasonID == uuid.Nil {
-		return fmt.Errorf("%w: SeasonID is required", models.ErrInvalidSeason)
+		return nil, fmt.Errorf("%w: SeasonID is required", models.ErrInvalidSeason)
 	}
 
 	t, err := normalizeTeam(*team)
 	if err != nil {
-		return fmt.Errorf("failed normalize team")
+		return nil, fmt.Errorf("failed normalize team")
 	}
 
 	if err = s.repository.SaveForSeason(ctx, seasonID, t); err != nil {
-		return fmt.Errorf("failed to save team for season: %w", err)
+		return nil, fmt.Errorf("failed to save team for season: %w", err)
 	}
 
-	return nil
+	return t, nil
 }
 
 func validateTeam(team models.DiscoveryTeam) error {

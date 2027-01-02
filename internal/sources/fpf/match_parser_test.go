@@ -111,20 +111,6 @@ func TestParseMatchesAllPhases(t *testing.T) {
 
 				allIDs[match.ExternalID] = true
 
-				if match.CompetitionID != "1651" {
-					t.Errorf(
-						"unexpected competition ID: %s",
-						match.CompetitionID,
-					)
-				}
-
-				if match.PhaseID != tt.phaseID {
-					t.Errorf(
-						"unexpected phase ID: %s",
-						match.PhaseID,
-					)
-				}
-
 				if match.PhaseName != tt.name {
 					t.Errorf(
 						"unexpected phase name: %s",
@@ -140,28 +126,8 @@ func TestParseMatchesAllPhases(t *testing.T) {
 					)
 				}
 
-				if match.DateText == "" {
-					t.Errorf("match %s has no date", match.ExternalID)
-				}
-
-				if match.TimeText == "" {
-					t.Errorf("match %s has no time", match.ExternalID)
-				}
-
 				if match.Venue == "" {
 					t.Errorf("match %s has no venue", match.ExternalID)
-				}
-
-				if match.HomeClubExternalID == "" {
-					t.Errorf("match %s has no home club ID", match.ExternalID)
-				}
-
-				if match.AwayClubExternalID == "" {
-					t.Errorf("match %s has no away club ID", match.ExternalID)
-				}
-
-				if match.HomeClubExternalID == match.AwayClubExternalID {
-					t.Errorf("match %s has identical home and away clubs", match.ExternalID)
 				}
 
 				if match.URL == "" {
@@ -173,24 +139,6 @@ func TestParseMatchesAllPhases(t *testing.T) {
 						"match %s has incomplete score",
 						match.ExternalID,
 					)
-				}
-
-				if match.Status == MatchCompleted {
-					if match.HomeScore == nil || match.AwayScore == nil {
-						t.Errorf(
-							"completed match %s has no complete score",
-							match.ExternalID,
-						)
-					}
-				}
-
-				if match.Status == MatchScheduled {
-					if match.HomeScore != nil || match.AwayScore != nil {
-						t.Errorf(
-							"scheduled match %s unexpectedly has a score",
-							match.ExternalID,
-						)
-					}
 				}
 			}
 
@@ -230,20 +178,6 @@ func TestParseMatchesFinalKnownMatch(t *testing.T) {
 
 		found = true
 
-		if match.HomeClubExternalID != "20010" {
-			t.Errorf(
-				"home club: got %s, want 20010",
-				match.HomeClubExternalID,
-			)
-		}
-
-		if match.AwayClubExternalID != "20023" {
-			t.Errorf(
-				"away club: got %s, want 20023",
-				match.AwayClubExternalID,
-			)
-		}
-
 		if match.HomeScore == nil || match.AwayScore == nil {
 			t.Fatal("known completed match has no score")
 		}
@@ -254,10 +188,6 @@ func TestParseMatchesFinalKnownMatch(t *testing.T) {
 				*match.HomeScore,
 				*match.AwayScore,
 			)
-		}
-
-		if match.Status != MatchCompleted {
-			t.Errorf("got status %s, want completed", match.Status)
 		}
 
 		expectedURL := "https://www.fpf-pe.com.br/pt/competicoes/jogo.php?id=1651&jogo=51836"

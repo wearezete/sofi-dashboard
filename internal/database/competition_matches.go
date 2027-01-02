@@ -8,6 +8,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/sofi-io/sofi-dashboard/internal/competition"
+	"github.com/sofi-io/sofi-dashboard/internal/models"
 )
 
 func (r *CompetitionRepository) saveMatchesAndDocuments(
@@ -69,7 +70,7 @@ func (r *CompetitionRepository) saveMatch(
 	tx pgx.Tx,
 	source string,
 	seasonID string,
-	match competition.Match,
+	match models.DiscoveryMatch,
 ) error {
 	externalID := strings.TrimSpace(match.ExternalID)
 
@@ -103,39 +104,9 @@ func (r *CompetitionRepository) saveMatch(
 
 	var homeClubID, awayClubID, phaseID *string
 
-	if match.HomeClubExternalID != "" {
-		id, err := resolveClubID(
-			ctx, tx, source, match.HomeClubExternalID,
-		)
-		if err != nil {
-			return fmt.Errorf("resolve home club: %w", err)
-		}
-		homeClubID = &id
-	}
-
-	if match.AwayClubExternalID != "" {
-		id, err := resolveClubID(
-			ctx, tx, source, match.AwayClubExternalID,
-		)
-		if err != nil {
-			return fmt.Errorf("resolve away club: %w", err)
-		}
-		awayClubID = &id
-	}
-
 	if homeClubID != nil && awayClubID != nil &&
 		*homeClubID == *awayClubID {
 		return fmt.Errorf("home and away clubs cannot be identical")
-	}
-
-	if match.PhaseExternalID != "" {
-		id, err := resolvePhaseID(
-			ctx, tx, source, match.PhaseExternalID, seasonID,
-		)
-		if err != nil {
-			return fmt.Errorf("resolve phase: %w", err)
-		}
-		phaseID = &id
 	}
 
 	if homeClubID == nil || awayClubID == nil {
@@ -175,9 +146,6 @@ func (r *CompetitionRepository) saveMatch(
 			nullableInt(match.Round),
 			roundName(match.Round),
 			nullableString(match.Venue),
-			string(match.Status),
-			nullableString(match.DateText),
-			nullableString(match.TimeText),
 		).Scan(&matchID)
 
 		if err != nil {
@@ -210,9 +178,6 @@ func (r *CompetitionRepository) saveMatch(
 			nullableInt(match.Round),
 			roundName(match.Round),
 			nullableString(match.Venue),
-			string(match.Status),
-			nullableString(match.DateText),
-			nullableString(match.TimeText),
 			matchID,
 		).Scan(&matchID)
 
@@ -331,7 +296,7 @@ func (r *CompetitionRepository) saveMatchDocuments(
 	tx pgx.Tx,
 	source string,
 	matchExternalID string,
-	documents []competition.Document,
+	documents []models.DiscoveryDocument,
 ) error {
 	var matchID string
 
@@ -353,16 +318,6 @@ func (r *CompetitionRepository) saveMatchDocuments(
 
 	for _, document := range documents {
 		documentURL := strings.TrimSpace(document.URL)
-		documentType := strings.TrimSpace(string(document.Type))
-		status := strings.TrimSpace(string(document.Status))
-
-		if documentType == "" {
-			return fmt.Errorf("document type is required")
-		}
-
-		if status == "" {
-			return fmt.Errorf("document status is required")
-		}
 
 		if documentURL == "" {
 			_, err := tx.Exec(
@@ -392,8 +347,6 @@ func (r *CompetitionRepository) saveMatchDocuments(
 				`,
 				matchID,
 				source,
-				documentType,
-				status,
 			)
 
 			if err != nil {
@@ -428,8 +381,6 @@ func (r *CompetitionRepository) saveMatchDocuments(
 			matchID,
 			source,
 			documentURL,
-			documentType,
-			status,
 		)
 
 		if err != nil {

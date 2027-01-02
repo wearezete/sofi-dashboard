@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"time"
 
 	canonical "github.com/sofi-io/sofi-dashboard/internal/competition"
 	"github.com/sofi-io/sofi-dashboard/internal/models"
@@ -370,7 +371,7 @@ func ParseCompetition(rawURL, rawHTML string) (canonical.Competition, error) {
 	}, nil
 }
 
-func ParsePhases(rawURL, rawHTML string) ([]canonical.Phase, error) {
+func ParsePhases(rawURL, rawHTML string) ([]models.DiscoveryPhase, error) {
 	data, err := extractStructuredData(rawHTML)
 	if err != nil {
 		return nil, fmt.Errorf(
@@ -387,7 +388,7 @@ func ParsePhases(rawURL, rawHTML string) ([]canonical.Phase, error) {
 		)
 	}
 
-	phases := make([]canonical.Phase, 0, len(metadata.PhasesList))
+	phases := make([]models.DiscoveryPhase, 0, len(metadata.PhasesList))
 
 	for index, raw := range metadata.PhasesList {
 		var phase phaseData
@@ -420,7 +421,7 @@ func ParsePhases(rawURL, rawHTML string) ([]canonical.Phase, error) {
 			)
 		}
 
-		phases = append(phases, canonical.Phase{
+		phases = append(phases, models.DiscoveryPhase{
 			ExternalID: phase.ID,
 			Name:       phase.Name,
 			Order:      index + 1,
@@ -434,7 +435,7 @@ func ParsePhases(rawURL, rawHTML string) ([]canonical.Phase, error) {
 	return phases, nil
 }
 
-func ParseMatches(clubURL string, rawHTML string) ([]canonical.Match, error) {
+func ParseMatches(clubURL string, rawHTML string) ([]models.DiscoveryMatch, error) {
 	data, err := extractStructuredData(rawHTML)
 	if err != nil {
 		return nil, fmt.Errorf(
@@ -469,7 +470,7 @@ func ParseMatches(clubURL string, rawHTML string) ([]canonical.Match, error) {
 		)
 	}
 
-	matches := make([]canonical.Match, 0, len(items))
+	matches := make([]models.DiscoveryMatch, 0, len(items))
 
 	for _, item := range items {
 		if item.ID == "" || item.Home.ID == "" || item.Away.ID == "" {
@@ -485,17 +486,6 @@ func ParseMatches(clubURL string, rawHTML string) ([]canonical.Match, error) {
 				item.ID,
 			)
 		}
-
-		parsedURL, err := url.Parse(matchURL)
-		if err != nil {
-			return nil, fmt.Errorf(
-				"parse match URL: %w",
-				err,
-			)
-		}
-
-		parts := strings.Split(strings.Trim(parsedURL.Path, "/"), "/")
-		slug := parts[len(parts)-2]
 
 		round, err := strconv.Atoi(item.Round)
 		if err != nil {
@@ -521,39 +511,30 @@ func ParseMatches(clubURL string, rawHTML string) ([]canonical.Match, error) {
 			)
 		}
 
-		status := canonical.MatchPending
-		if homeScore != nil && awayScore != nil {
-			status = canonical.MatchCompleted
-		}
-
-		matches = append(matches, canonical.Match{
+		matches = append(matches, models.DiscoveryMatch{
 			ExternalID: item.ID,
 			URL:        matchURL,
-			Slug:       slug,
 
 			Round: round,
 
-			DateText: strings.TrimSpace(item.Date),
-			TimeText: strings.TrimSpace(item.Time),
-			Venue:    strings.TrimSpace(item.Venue),
+			Date:  &time.Time{},
+			Venue: strings.TrimSpace(item.Venue),
 
-			HomeClubExternalID: item.Home.ID,
-			AwayClubExternalID: item.Away.ID,
+			HomeTeamID: item.Home.ID,
+			AwayTeamID: item.Away.ID,
 
 			HomeScore: homeScore,
 			AwayScore: awayScore,
-
-			Status: status,
 		})
 	}
 
 	return matches, nil
 }
 
-func ParseMatchDetails(match canonical.Match, phases []canonical.Phase, rawHTML string) (canonical.Match, error) {
+func ParseMatchDetails(match models.DiscoveryMatch, phases []models.DiscoveryPhase, rawHTML string) (models.DiscoveryMatch, error) {
 	data, err := extractStructuredData(rawHTML)
 	if err != nil {
-		return canonical.Match{}, fmt.Errorf(
+		return models.DiscoveryMatch{}, fmt.Errorf(
 			"extract structured data: %w",
 			err,
 		)
@@ -562,7 +543,7 @@ func ParseMatchDetails(match canonical.Match, phases []canonical.Phase, rawHTML 
 	const marker = `"jogo":{`
 	index := strings.Index(data, marker)
 	if index == -1 {
-		return canonical.Match{}, fmt.Errorf("match details not found")
+		return models.DiscoveryMatch{}, fmt.Errorf("match details not found")
 	}
 
 	payload := data[index+len(`"jogo":`):]
@@ -579,14 +560,14 @@ func ParseMatchDetails(match canonical.Match, phases []canonical.Phase, rawHTML 
 
 	decoder := json.NewDecoder(strings.NewReader(payload))
 	if err := decoder.Decode(&details); err != nil {
-		return canonical.Match{}, fmt.Errorf(
+		return models.DiscoveryMatch{}, fmt.Errorf(
 			"decode match details: %w",
 			err,
 		)
 	}
 
 	if details.ID != match.ExternalID {
-		return canonical.Match{}, fmt.Errorf(
+		return models.DiscoveryMatch{}, fmt.Errorf(
 			"match ID mismatch: expected %s, got %s",
 			match.ExternalID,
 			details.ID,
@@ -595,14 +576,7 @@ func ParseMatchDetails(match canonical.Match, phases []canonical.Phase, rawHTML 
 
 	match.PhaseName = strings.TrimSpace(details.PhaseName)
 
-	for _, phase := range phases {
-		if strings.EqualFold(strings.TrimSpace(phase.Name), match.PhaseName) {
-			match.PhaseExternalID = phase.ExternalID
-			break
-		}
-	}
-
-	documents := make([]canonical.Document, 0)
+	documents := make([]models.DiscoveryDocument, 0)
 
 	for _, doc := range details.Documents {
 		documentType, recognized := parseDocumentType(doc.Title)
@@ -610,10 +584,9 @@ func ParseMatchDetails(match canonical.Match, phases []canonical.Phase, rawHTML 
 			continue
 		}
 
-		documents = append(documents, canonical.Document{
-			Type:   documentType,
-			URL:    doc.URL,
-			Status: canonical.DocumentDiscovered,
+		documents = append(documents, models.DiscoveryDocument{
+			Name: string(documentType),
+			URL:  doc.URL,
 		})
 	}
 

@@ -5,13 +5,14 @@ import (
 	"net/url"
 	"strings"
 
+	"github.com/sofi-io/sofi-dashboard/internal/models"
 	"golang.org/x/net/html"
 )
 
 func ParseMatchDocuments(
 	baseURL string,
 	rawHTML string,
-) ([]Document, error) {
+) ([]models.DiscoveryDocument, error) {
 	base, err := url.Parse(baseURL)
 	if err != nil {
 		return nil, fmt.Errorf("parse base URL: %w", err)
@@ -29,7 +30,7 @@ func ParseMatchDocuments(
 
 	links := findElementsByTag(section, "a")
 
-	var documents []Document
+	var documents []models.DiscoveryDocument
 	seen := make(map[DocumentType]bool)
 
 	for _, link := range links {
@@ -68,10 +69,9 @@ func ParseMatchDocuments(
 
 		seen[documentType] = true
 
-		documents = append(documents, Document{
-			Type:   documentType,
-			URL:    reference.String(),
-			Status: DocumentDiscovered,
+		documents = append(documents, models.DiscoveryDocument{
+			Name: string(documentType),
+			URL:  reference.String(),
 		})
 	}
 

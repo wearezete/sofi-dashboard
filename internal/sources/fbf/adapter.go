@@ -79,9 +79,9 @@ func (a *Adapter) DiscoverCompetition(
 	}, nil
 }
 
-func (a *Adapter) discoverPhases(ctx context.Context, competitionURL string, phases []canonical.Phase) ([]models.DiscoveryTeam, []canonical.Match, error) {
+func (a *Adapter) discoverPhases(ctx context.Context, competitionURL string, phases []models.DiscoveryPhase) ([]models.DiscoveryTeam, []models.DiscoveryMatch, error) {
 	clubs := make([]models.DiscoveryTeam, 0)
-	matches := make([]canonical.Match, 0)
+	matches := make([]models.DiscoveryMatch, 0)
 
 	seenClubs := make(map[string]struct{})
 	seenMatches := make(map[string]struct{})
@@ -153,11 +153,8 @@ func (a *Adapter) discoverPhases(ctx context.Context, competitionURL string, pha
 	return clubs, matches, nil
 }
 
-func (a *Adapter) discoverDocuments(ctx context.Context, matches []canonical.Match) error {
+func (a *Adapter) discoverDocuments(ctx context.Context, matches []models.DiscoveryMatch) error {
 	for i := range matches {
-		if matches[i].Status != canonical.MatchCompleted {
-			continue
-		}
 
 		content, err := a.client.GetHTML(
 			ctx,

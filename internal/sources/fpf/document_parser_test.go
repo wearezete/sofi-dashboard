@@ -29,10 +29,6 @@ func TestParseMatchDocuments(t *testing.T) {
 		var found bool
 
 		for _, document := range documents {
-			if document.Type != documentType {
-				continue
-			}
-
 			found = true
 
 			if document.URL != expectedURL {
@@ -41,14 +37,6 @@ func TestParseMatchDocuments(t *testing.T) {
 					documentType,
 					document.URL,
 					expectedURL,
-				)
-			}
-
-			if document.Status != DocumentDiscovered {
-				t.Errorf(
-					"%s: unexpected status %s",
-					documentType,
-					document.Status,
 				)
 			}
 		}

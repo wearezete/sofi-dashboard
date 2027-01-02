@@ -101,7 +101,7 @@ func (a *Adapter) DiscoverCompetition(
 	}
 
 	clubs := make([]models.DiscoveryTeam, 0)
-	matches := make([]canonical.Match, 0)
+	matches := make([]models.DiscoveryMatch, 0)
 
 	seenClubs := make(map[string]struct{})
 	seenMatches := make(map[string]struct{})

@@ -73,7 +73,7 @@ func ParseCompetition(competitionURL string, rawJSON string) (canonical.Competit
 	}, nil
 }
 
-func ParsePhases(rawJSON string) ([]canonical.Phase, error) {
+func ParsePhases(rawJSON string) ([]models.DiscoveryPhase, error) {
 	var items []phaseResponse
 	if err := json.Unmarshal([]byte(rawJSON), &items); err != nil {
 		return nil, fmt.Errorf(
@@ -82,7 +82,7 @@ func ParsePhases(rawJSON string) ([]canonical.Phase, error) {
 		)
 	}
 
-	phases := make([]canonical.Phase, 0, len(items))
+	phases := make([]models.DiscoveryPhase, 0, len(items))
 	seen := make(map[int]struct{})
 
 	for _, item := range items {
@@ -97,7 +97,7 @@ func ParsePhases(rawJSON string) ([]canonical.Phase, error) {
 		}
 		seen[item.ID] = struct{}{}
 
-		phases = append(phases, canonical.Phase{
+		phases = append(phases, models.DiscoveryPhase{
 			ExternalID: strconv.Itoa(item.ID),
 			Name:       strings.TrimSpace(item.Phase),
 			Order:      len(phases) + 1,
@@ -168,8 +168,8 @@ func ParseClubs(rounds []roundResponse) ([]models.DiscoveryTeam, error) {
 	return clubs, nil
 }
 
-func ParseMatches(rounds []roundResponse, phase canonical.Phase) ([]canonical.Match, error) {
-	matches := make([]canonical.Match, 0)
+func ParseMatches(rounds []roundResponse, phase models.DiscoveryPhase) ([]models.DiscoveryMatch, error) {
+	matches := make([]models.DiscoveryMatch, 0)
 	seen := make(map[int]struct{})
 
 	for _, round := range rounds {
@@ -200,10 +200,8 @@ func ParseMatches(rounds []roundResponse, phase canonical.Phase) ([]canonical.Ma
 
 			matchID := strconv.Itoa(item.ID)
 
-			var dateText string
-			var timeText string
 			if item.DateTime != "" {
-				matchDate, err := time.Parse("2006-01-02 15:04:05", item.DateTime)
+				_, err := time.Parse("2006-01-02 15:04:05", item.DateTime)
 				if err != nil {
 					return nil, fmt.Errorf(
 						"invalid FCF match date for match ID %d: %w",
@@ -211,8 +209,6 @@ func ParseMatches(rounds []roundResponse, phase canonical.Phase) ([]canonical.Ma
 						err,
 					)
 				}
-				dateText = matchDate.Format("02/01/2006")
-				timeText = matchDate.Format("15:04")
 			}
 
 			venue := strings.TrimSpace(item.Stadium.Nickname)
@@ -220,32 +216,22 @@ func ParseMatches(rounds []roundResponse, phase canonical.Phase) ([]canonical.Ma
 				venue = strings.TrimSpace(item.Stadium.Stadium)
 			}
 
-			status := canonical.MatchPending
-
-			if item.HomeScore != nil && item.AwayScore != nil {
-				status = canonical.MatchCompleted
-			}
-
 			documents, err := ParseDocuments(item)
 			if err != nil {
 				return nil, fmt.Errorf("parse documents for FCF match ID %d: %w", item.ID, err)
 			}
 
-			matches = append(matches, canonical.Match{
-				ExternalID:         matchID,
-				URL:                baseURL + "/2023/partida.asp?id=" + matchID,
-				PhaseExternalID:    phase.ExternalID,
-				PhaseName:          phase.Name,
-				Round:              roundNumber,
-				DateText:           dateText,
-				TimeText:           timeText,
-				Venue:              venue,
-				HomeClubExternalID: strconv.Itoa(item.HomeTeam.ID),
-				AwayClubExternalID: strconv.Itoa(item.AwayTeam.ID),
-				HomeScore:          item.HomeScore,
-				AwayScore:          item.AwayScore,
-				Status:             status,
-				Documents:          documents,
+			matches = append(matches, models.DiscoveryMatch{
+				ExternalID: matchID,
+				URL:        baseURL + "/2023/partida.asp?id=" + matchID,
+				PhaseName:  phase.Name,
+				Round:      roundNumber,
+				Venue:      venue,
+				HomeTeamID: strconv.Itoa(item.HomeTeam.ID),
+				AwayTeamID: strconv.Itoa(item.AwayTeam.ID),
+				HomeScore:  item.HomeScore,
+				AwayScore:  item.AwayScore,
+				Documents:  documents,
 			})
 
 			seen[item.ID] = struct{}{}
@@ -261,21 +247,19 @@ func ParseMatches(rounds []roundResponse, phase canonical.Phase) ([]canonical.Ma
 	return matches, nil
 }
 
-func ParseDocuments(match matchResponse) ([]canonical.Document, error) {
-	documents := make([]canonical.Document, 0)
+func ParseDocuments(match matchResponse) ([]models.DiscoveryDocument, error) {
+	documents := make([]models.DiscoveryDocument, 0)
 	if file := strings.TrimSpace(match.DocumentBordero); file != "" {
-		documents = append(documents, canonical.Document{
-			Type:   canonical.DocumentFinancialBulletin,
-			URL:    baseURL + "/" + strings.TrimLeft(file, "/"),
-			Status: canonical.DocumentDiscovered,
+		documents = append(documents, models.DiscoveryDocument{
+			Name: string(canonical.DocumentFinancialBulletin),
+			URL:  baseURL + "/" + strings.TrimLeft(file, "/"),
 		})
 	}
 
 	if file := strings.TrimSpace(match.DocumentSummary); file != "" {
-		documents = append(documents, canonical.Document{
-			Type:   canonical.DocumentMatchSummary,
-			URL:    baseURL + "/" + strings.TrimLeft(file, "/"),
-			Status: canonical.DocumentDiscovered,
+		documents = append(documents, models.DiscoveryDocument{
+			Name: string(canonical.DocumentMatchSummary),
+			URL:  baseURL + "/" + strings.TrimLeft(file, "/"),
 		})
 	} else if match.CBFCode != "" && match.HomeScore != nil && match.AwayScore != nil {
 		date, err := time.Parse("2006-01-02 15:04:05", match.DateTime)
@@ -286,10 +270,9 @@ func ParseDocuments(match matchResponse) ([]canonical.Document, error) {
 				url.PathEscape(match.CBFCode),
 			)
 
-			documents = append(documents, canonical.Document{
-				Type:   canonical.DocumentMatchSummary,
-				URL:    summaryURL,
-				Status: canonical.DocumentDiscovered,
+			documents = append(documents, models.DiscoveryDocument{
+				Name: string(canonical.DocumentMatchSummary),
+				URL:  summaryURL,
 			})
 		}
 	}

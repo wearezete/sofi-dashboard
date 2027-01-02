@@ -4,7 +4,7 @@ import "time"
 
 type DiscoveryResult struct {
 	Season  DiscoverySeason
-	Teams   []Team
+	Teams   []DiscoveryTeam
 	Phases  []DiscoveryPhase
 	Matches []DiscoveryMatch
 }
@@ -30,13 +30,19 @@ type DiscoveryPhase struct {
 
 type DiscoveryMatch struct {
 	ExternalID string
+	URL        string
 	HomeTeamID string
 	AwayTeamID string
-	PhaseID    string
-	Round      string
+	PhaseName  string
+	Round      int
 	Date       *time.Time
-	Status     string
 	Venue      string
 	HomeScore  *int
 	AwayScore  *int
+	Documents  []DiscoveryDocument
+}
+
+type DiscoveryDocument struct {
+	Name string
+	URL  string
 }

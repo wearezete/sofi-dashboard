@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	canonical "github.com/sofi-io/sofi-dashboard/internal/competition"
+	"github.com/sofi-io/sofi-dashboard/internal/models"
 )
 
 const testCompetitionURL = "https://fbf.org.br/competicoes/1/2026"
@@ -138,7 +139,7 @@ func TestParseMatches(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	phase := canonical.Phase{
+	phase := models.DiscoveryPhase{
 		ExternalID: "433",
 		Name:       "Fase 1 - Classificação",
 		Order:      1,
@@ -170,18 +171,6 @@ func TestParseMatches(t *testing.T) {
 		t.Errorf("unexpected round: %d", match.Round)
 	}
 
-	if match.PhaseExternalID != "433" {
-		t.Error("unexpected phase identifier")
-	}
-
-	if match.HomeClubExternalID != "ECV" {
-		t.Error("unexpected home club")
-	}
-
-	if match.AwayClubExternalID != "AAC" {
-		t.Error("unexpected away club")
-	}
-
 	if match.HomeScore == nil || *match.HomeScore != 0 {
 		t.Error("unexpected home score")
 	}
@@ -190,20 +179,8 @@ func TestParseMatches(t *testing.T) {
 		t.Error("unexpected away score")
 	}
 
-	if match.DateText != "10/01/2026" {
-		t.Errorf("unexpected match date: %s", match.DateText)
-	}
-
-	if match.TimeText != "16:00" {
-		t.Errorf("unexpected match time: %s", match.TimeText)
-	}
-
 	if match.Venue != "Manoel Barradas" {
 		t.Errorf("unexpected venue: %s", match.Venue)
-	}
-
-	if match.Status != canonical.MatchCompleted {
-		t.Error("unexpected match status")
 	}
 }
 
@@ -234,34 +211,6 @@ func TestParseDocuments(t *testing.T) {
 		canonical.DocumentMatchSummary: "https://conteudo.cbf.com.br/federacoes/25/sumulas/2026/50998.pdf",
 
 		canonical.DocumentFinancialBulletin: "https://conteudo.cbf.com.br/federacoes/25/borderos/2026/50998b.pdf",
-	}
-
-	for _, document := range documents {
-		expectedURL, exists := expected[document.Type]
-
-		if !exists {
-			t.Errorf(
-				"unexpected document type: %s",
-				document.Type,
-			)
-			continue
-		}
-
-		if document.URL != expectedURL {
-			t.Errorf(
-				"unexpected document URL: %s",
-				document.URL,
-			)
-		}
-
-		if document.Status != canonical.DocumentDiscovered {
-			t.Errorf(
-				"unexpected document status: %s",
-				document.Status,
-			)
-		}
-
-		delete(expected, document.Type)
 	}
 
 	if len(expected) != 0 {

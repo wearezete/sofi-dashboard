@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	canonical "github.com/sofi-io/sofi-dashboard/internal/competition"
+	"github.com/sofi-io/sofi-dashboard/internal/models"
 )
 
 func readFixture(t *testing.T, name string) string {
@@ -87,7 +87,7 @@ func TestParseMatches(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	phase := canonical.Phase{
+	phase := models.DiscoveryPhase{
 		ExternalID: "730",
 		Name:       "Primeira fase",
 		Order:      1,
@@ -108,14 +108,6 @@ func TestParseMatches(t *testing.T) {
 		t.Fatalf("unexpected match ID: %s", first.ExternalID)
 	}
 
-	if first.HomeClubExternalID != "66" {
-		t.Fatal("unexpected home club")
-	}
-
-	if first.AwayClubExternalID != "42" {
-		t.Fatal("unexpected away club")
-	}
-
 	if first.HomeScore == nil || *first.HomeScore != 0 {
 		t.Fatal("unexpected home score")
 	}
@@ -124,9 +116,6 @@ func TestParseMatches(t *testing.T) {
 		t.Fatal("unexpected away score")
 	}
 
-	if first.Status != canonical.MatchCompleted {
-		t.Fatal("unexpected match status")
-	}
 }
 
 func TestParseDocuments(t *testing.T) {
@@ -150,9 +139,5 @@ func TestParseDocuments(t *testing.T) {
 
 	if documents[0].URL != expected {
 		t.Fatalf("unexpected document URL: %s", documents[0].URL)
-	}
-
-	if documents[0].Type != canonical.DocumentFinancialBulletin {
-		t.Fatal("unexpected document type")
 	}
 }

@@ -65,6 +65,7 @@ func (r *TeamRepository) SaveForSeason(ctx context.Context, seasonID uuid.UUID, 
 	}
 
 	*team = savedTeam
+
 	return nil
 }
 
