@@ -31,6 +31,8 @@ const (
 
 	extractionPollInterval  = 5 * time.Second
 	extractionRetryInterval = 10 * time.Second
+
+	discoveryInterval = 6 * time.Hour
 )
 
 func main() {
@@ -260,13 +262,69 @@ func runWorker() error {
 		return fmt.Errorf("initialize extraction poller: %w", err)
 	}
 
+	competitionRepository := database.NewCompetitionRepository(db)
+
+	go runDiscoveryWorker(ctx, competitionRepository)
+
+	return runPipelineWorker(
+		ctx,
+		processor,
+		extractionRepository,
+		dispatcher,
+		poller,
+		cfg.Environment,
+		cfg.DocumentStoragePath,
+	)
+}
+
+func runDiscoveryWorker(
+	ctx context.Context,
+	repository *database.CompetitionRepository,
+) {
+	log.Println("competition discovery worker started")
+
+	// Primeira execução ao iniciar o worker.
+	if err := processDiscoveries(ctx, repository); err != nil {
+		if ctx.Err() == nil {
+			log.Printf("discovery cycle error: %v", err)
+		}
+	}
+
+	ticker := time.NewTicker(discoveryInterval)
+	defer ticker.Stop()
+
+	for {
+		select {
+		case <-ctx.Done():
+			log.Println("competition discovery worker stopped")
+			return
+
+		case <-ticker.C:
+			if err := processDiscoveries(ctx, repository); err != nil {
+				if ctx.Err() == nil {
+					log.Printf("discovery cycle error: %v", err)
+				}
+			}
+		}
+	}
+}
+
+func runPipelineWorker(
+	ctx context.Context,
+	processor *processing.DocumentProcessor,
+	extractionRepository *database.ExtractionRepository,
+	dispatcher *processing.ExtractionDispatcher,
+	poller *processing.ExtractionPoller,
+	environment string,
+	storagePath string,
+) error {
 	log.Printf(
 		"SOFI Dashboard worker started (environment=%s)",
-		cfg.Environment,
+		environment,
 	)
 	log.Printf(
 		"document storage: %s",
-		cfg.DocumentStoragePath,
+		storagePath,
 	)
 	log.Printf(
 		"batch_size=%d poll_interval=%s",
@@ -378,5 +436,100 @@ func runWorker() error {
 	}
 
 	log.Printf("worker shutdown completed")
+	return nil
+}
+
+func processDiscoveries(
+	ctx context.Context,
+	repository *database.CompetitionRepository,
+) error {
+	competitions, err := repository.ListForDiscovery(ctx)
+	if err != nil {
+		return fmt.Errorf("list competitions for discovery: %w", err)
+	}
+
+	if len(competitions) == 0 {
+		log.Println("no competitions available for discovery")
+		return nil
+	}
+
+	log.Printf(
+		"starting competition discovery: count=%d",
+		len(competitions),
+	)
+
+	for _, item := range competitions {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+
+		log.Printf(
+			"starting discovery: competition_id=%s source=%s url=%s",
+			item.ID,
+			item.Source,
+			item.URL,
+		)
+
+		discoverer, err := sources.NewDiscoverer(item.Source)
+		if err != nil {
+			log.Printf(
+				"initialize discoverer failed: competition_id=%s source=%s error=%v",
+				item.ID,
+				item.Source,
+				err,
+			)
+			continue
+		}
+
+		discoveryCtx, cancel := context.WithTimeout(
+			ctx,
+			40*time.Minute,
+		)
+
+		result, err := discoverer.DiscoverCompetition(
+			discoveryCtx,
+			item.URL,
+			competition.DiscoveryOptions{
+				MaxConcurrentClubs:   3,
+				MaxConcurrentMatches: 3,
+			},
+		)
+
+		if err != nil {
+			cancel()
+			log.Printf(
+				"competition discovery failed: competition_id=%s source=%s error=%v",
+				item.ID,
+				item.Source,
+				err,
+			)
+			continue
+		}
+
+		if err := repository.SaveDiscovery(ctx, result); err != nil {
+			cancel()
+			log.Printf(
+				"persist discovery failed: competition_id=%s source=%s error=%v",
+				item.ID,
+				item.Source,
+				err,
+			)
+			continue
+		}
+
+		cancel()
+
+		log.Printf(
+			"competition discovery completed: competition_id=%s source=%s clubs=%d matches=%d warnings=%d",
+			item.ID,
+			item.Source,
+			len(result.Clubs),
+			len(result.Matches),
+			len(result.Warnings),
+		)
+	}
+
+	log.Println("competition discovery cycle completed")
+
 	return nil
 }

@@ -11,6 +11,12 @@ import (
 	"github.com/sofi-io/sofi-dashboard/internal/competition"
 )
 
+type CompetitionDiscovery struct {
+	ID     string
+	Source string
+	URL    string
+}
+
 type CompetitionRepository struct {
 	db *pgxpool.Pool
 }
@@ -50,6 +56,67 @@ func (r *CompetitionRepository) SaveDiscovery(
 	}
 
 	return nil
+}
+
+func (r *CompetitionRepository) ListForDiscovery(
+	ctx context.Context,
+) ([]CompetitionDiscovery, error) {
+	if r == nil || r.db == nil {
+		return nil, fmt.Errorf(
+			"competition repository is not initialized",
+		)
+	}
+
+	rows, err := r.db.Query(
+		ctx,
+		`
+        SELECT
+            c.id,
+            cs.source_key,
+            cs.source_url
+        FROM competitions c
+        JOIN competition_sources cs
+            ON cs.competition_id = c.id
+        WHERE cs.source_url IS NOT NULL
+          AND btrim(cs.source_url) <> ''
+        ORDER BY c.name ASC, cs.source_key ASC
+        `,
+	)
+	if err != nil {
+		return nil, fmt.Errorf(
+			"query competitions for discovery: %w",
+			err,
+		)
+	}
+	defer rows.Close()
+
+	items := make([]CompetitionDiscovery, 0)
+
+	for rows.Next() {
+		var item CompetitionDiscovery
+
+		if err := rows.Scan(
+			&item.ID,
+			&item.Source,
+			&item.URL,
+		); err != nil {
+			return nil, fmt.Errorf(
+				"scan competition discovery: %w",
+				err,
+			)
+		}
+
+		items = append(items, item)
+	}
+
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf(
+			"iterate competition discoveries: %w",
+			err,
+		)
+	}
+
+	return items, nil
 }
 
 func validateDiscovery(result *competition.Result) error {
